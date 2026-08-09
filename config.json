@@ -1,4 +1,17 @@
 {
-    "EnableMusic": false
+  "cell_width": 20,
+  "cell_height": 26,
+  "enable_music": false,
+  "rss_feeds": [
+    "https://feeds.bbci.co.uk/news/rss.xml",
+    "https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml",
+    "https://www.theguardian.com/technology/rss"
+  ],
+  "rss_page_start": 100,
+  "effects": {
+    "enable_static": true,
+    "enable_scanlines": true,
+    "enable_banding_flicker": true,
+    "enable_rolling_scanline": true
   }
-  
+}

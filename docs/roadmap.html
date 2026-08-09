@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Telefact Roadmap</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --tf-navy: #0F1529;
+    --tf-navy-light: #1a1f35;
+    --tf-card: #252a42;
+    --tf-border: #2d3456;
+    --tf-text: #e2e8f0;
+    --tf-text-muted: #94a3b8;
+
+    --shipped: #22c55e;
+    --done: #14b8a6;
+    --active: #eab308;
+    --planned: #3b82f6;
+    --future: #f97316;
+    --deprecated: #a855f7;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'IBM Plex Mono', 'SF Mono', 'Fira Code', monospace;
+    background: var(--tf-navy); color: var(--tf-text); padding: 2rem;
+  }
+  .page-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 0.25rem; padding-right: 2rem; }
+  h1 { font-size: 2rem; font-weight: 500; letter-spacing: -0.02em; color: var(--shipped); }
+  .subtitle { color: var(--tf-text-muted); margin-bottom: 1.5rem; font-size: 0.85rem; letter-spacing: 0.02em; }
+  .controls { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+  .controls button {
+    padding: 0.4rem 0.9rem; border-radius: 999px; border: 1.5px solid var(--tf-border);
+    background: var(--tf-navy-light); cursor: pointer; font-size: 0.75rem; font-weight: 500;
+    font-family: 'IBM Plex Mono', monospace; letter-spacing: 0.03em;
+    color: var(--tf-text); transition: all 0.15s;
+  }
+  .controls button:hover { border-color: var(--tf-text-muted); }
+  .controls button.active { border-color: var(--tf-text); background: var(--tf-text); color: var(--tf-navy); }
+  .filter-dot { display: inline-block; width: 16px; height: 16px; border-radius: 50%; margin-right: 0.35rem; vertical-align: middle; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.1); }
+  .filter-label { font-size: 0.7rem; color: var(--tf-text-muted); display: flex; align-items: center; padding: 0 0.25rem; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+  .search-wrap { position: relative; display: inline-flex; align-items: center; margin-bottom: 1.25rem; width: 100%; max-width: 520px; }
+  .search-wrap svg { position: absolute; left: 0.8rem; color: #475569; pointer-events: none; flex-shrink: 0; }
+  #searchInput {
+    width: 100%; padding: 0.5rem 1rem 0.5rem 2.3rem;
+    background: var(--tf-card); border: 1.5px solid var(--tf-border);
+    border-radius: 999px; color: var(--tf-text);
+    font-family: 'IBM Plex Mono', monospace; font-size: 0.8rem;
+    outline: none; transition: border-color 0.15s;
+  }
+  #searchInput:focus { border-color: var(--tf-text-muted); }
+  #searchInput::placeholder { color: #475569; }
+  .search-clear {
+    position: absolute; right: 0.7rem; background: none; border: none;
+    color: #475569; cursor: pointer; font-size: 1rem; line-height: 1; padding: 0;
+    display: none;
+  }
+  .search-clear:hover { color: var(--tf-text-muted); }
+  .no-results {
+    display: none; padding: 2rem; color: var(--tf-text-muted);
+    font-size: 0.85rem; text-align: center; width: 100%;
+  }
+  .legend {
+    display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem;
+    padding: 0.75rem 1rem; background: var(--tf-navy-light); border-radius: 8px;
+    border: 1px solid var(--tf-border);
+  }
+  .legend-item { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--tf-text-muted); }
+  .legend-swatch { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.1); flex-shrink: 0; }
+  .board {
+    display: flex; gap: 1rem; overflow-x: auto; padding-bottom: 1rem; min-height: 70vh;
+    cursor: grab; user-select: none;
+  }
+  .board.panning { cursor: grabbing; }
+  .column {
+    min-width: 230px; max-width: 250px; flex-shrink: 0;
+    background: var(--tf-navy-light); border-radius: 10px; border: 1px solid var(--tf-border);
+    display: flex; flex-direction: column;
+  }
+  .column-header {
+    padding: 0.75rem 1rem; font-weight: 600; font-size: 0.82rem; color: #fff;
+    border-bottom: 1px solid var(--tf-border); border-radius: 10px 10px 0 0;
+    display: flex; justify-content: space-between; align-items: center;
+    text-transform: uppercase; letter-spacing: 0.07em;
+  }
+  .column-count { font-size: 0.75rem; color: rgba(255,255,255,0.6); font-weight: 400; }
+  .column-body { padding: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
+  .card {
+    padding: 0.6rem 0.8rem; border-radius: 6px; border-left: 3px solid var(--tf-border);
+    font-size: 0.8rem; cursor: pointer; transition: all 0.15s; position: relative;
+    background: var(--tf-card);
+  }
+  .card:hover { transform: translateY(-1px); box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+  .card-title { font-weight: 500; color: var(--tf-text); margin-bottom: 0.15rem; }
+  .card-desc { font-size: 0.7rem; color: var(--tf-text-muted); line-height: 1.3; overflow-wrap: break-word; }
+  .card .version-tag {
+    display: inline-block; font-size: 0.6rem; padding: 0.1rem 0.35rem;
+    border-radius: 3px; background: rgba(255,255,255,0.06); margin-top: 0.25rem;
+    color: var(--tf-text-muted);
+  }
+  .card.shipped { border-left-color: var(--shipped); background: linear-gradient(135deg, var(--tf-card) 60%, rgba(34,197,94,0.08)); }
+  .card.done { border-left-color: var(--done); background: linear-gradient(135deg, var(--tf-card) 60%, rgba(20,184,166,0.08)); }
+  .card.active { border-left-color: var(--active); background: linear-gradient(135deg, var(--tf-card) 60%, rgba(234,179,8,0.08)); }
+  .card.planned { border-left-color: var(--planned); background: linear-gradient(135deg, var(--tf-card) 60%, rgba(59,130,246,0.08)); }
+  .card.future { border-left-color: var(--future); background: linear-gradient(135deg, var(--tf-card) 60%, rgba(249,115,22,0.08)); }
+  .card.deprecated { border-left-color: var(--deprecated); background: linear-gradient(135deg, var(--tf-card) 60%, rgba(168,85,247,0.08)); }
+  .card.hidden { display: none; }
+
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; z-index: 1000;
+    background: rgba(0,0,0,0.6); backdrop-filter: blur(3px);
+    align-items: center; justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--tf-navy-light); border-radius: 12px; max-width: 540px; width: 90%;
+    max-height: 80vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    border: 1px solid var(--tf-border); padding: 1.5rem; position: relative;
+  }
+  .modal-close {
+    position: absolute; top: 0.75rem; right: 1rem;
+    background: none; border: none; font-size: 1.4rem; cursor: pointer;
+    color: var(--tf-text-muted); line-height: 1;
+  }
+  .modal-close:hover { color: var(--tf-text); }
+  .modal .status-badge {
+    display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px;
+    font-size: 0.7rem; font-weight: 600; margin-bottom: 0.75rem;
+  }
+  .modal .status-badge.shipped { background: rgba(34,197,94,0.15); color: #86efac; border: 1px solid var(--shipped); }
+  .modal .status-badge.done { background: rgba(20,184,166,0.15); color: #5eead4; border: 1px solid var(--done); }
+  .modal .status-badge.active { background: rgba(234,179,8,0.15); color: #fde047; border: 1px solid var(--active); }
+  .modal .status-badge.planned { background: rgba(59,130,246,0.15); color: #93c5fd; border: 1px solid var(--planned); }
+  .modal .status-badge.future { background: rgba(249,115,22,0.15); color: #fdba74; border: 1px solid var(--future); }
+  .modal h2 { font-size: 1.2rem; color: var(--tf-text); margin-bottom: 0.5rem; }
+  .modal .detail-desc { font-size: 0.9rem; color: var(--tf-text-muted); line-height: 1.5; margin-bottom: 1rem; }
+  .modal .detail-section { margin-bottom: 0.75rem; }
+  .modal .detail-section h3 {
+    font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em;
+    color: #64748b; margin-bottom: 0.3rem;
+  }
+  .modal .detail-section ul { list-style: none; padding: 0; }
+  .modal .detail-section li { font-size: 0.82rem; padding: 0.2rem 0; color: #cbd5e1; }
+  .modal .detail-section li::before { content: '\2022'; color: var(--tf-text-muted); margin-right: 0.5rem; }
+  .modal .detail-section .code {
+    font-family: 'IBM Plex Mono', 'SF Mono', 'Fira Code', monospace; font-size: 0.75rem;
+    background: rgba(255,255,255,0.06); padding: 0.1rem 0.3rem; border-radius: 3px;
+    color: #cbd5e1; overflow-wrap: break-word;
+  }
+  .modal .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .modal .detail-section p { font-size: 0.85rem; color: #cbd5e1; }
+
+  @media (max-width: 768px) {
+    body { padding: 1rem; }
+    .column { min-width: 200px; }
+    .modal .grid-2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page-header">
+  <h1>Telefact Roadmap</h1>
+</div>
+<p class="subtitle">v0.2.0 &mdash; Rust Rewrite &mdash; Click any card for details</p>
+
+<div class="search-wrap">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+  <input type="text" id="searchInput" placeholder="Search features, or type a version..." autocomplete="off" spellcheck="false">
+  <button class="search-clear" id="searchClear" title="Clear search">&times;</button>
+</div>
+
+<div class="legend">
+  <span class="legend-item"><span class="legend-swatch" style="background:var(--shipped)"></span> Shipped</span>
+  <span class="legend-item"><span class="legend-swatch" style="background:var(--done)"></span> Done</span>
+  <span class="legend-item"><span class="legend-swatch" style="background:var(--active)"></span> In Progress</span>
+  <span class="legend-item"><span class="legend-swatch" style="background:var(--planned)"></span> Planned</span>
+  <span class="legend-item"><span class="legend-swatch" style="background:var(--future)"></span> Future</span>
+  <span class="legend-item"><span class="legend-swatch" style="background:var(--deprecated)"></span> Deprecated</span>
+</div>
+
+<div class="controls" id="filters">
+  <span class="filter-label">Status</span>
+  <button class="active" data-filter="all">All</button>
+  <button data-filter="shipped"><span class="filter-dot" style="background:var(--shipped)"></span>Shipped</button>
+  <button data-filter="done"><span class="filter-dot" style="background:var(--done)"></span>Done</button>
+  <button data-filter="active"><span class="filter-dot" style="background:var(--active)"></span>In Progress</button>
+  <button data-filter="planned"><span class="filter-dot" style="background:var(--planned)"></span>Planned</button>
+  <button data-filter="future"><span class="filter-dot" style="background:var(--future)"></span>Future</button>
+  <button data-filter="deprecated"><span class="filter-dot" style="background:var(--deprecated)"></span>Deprecated</button>
+</div>
+<div class="controls" id="module-filters"></div>
+
+<div class="board" id="board"></div>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <button class="modal-close" id="modalClose">&times;</button>
+    <div class="status-badge" id="modalBadge"></div>
+    <h2 id="modalTitle"></h2>
+    <p class="detail-desc" id="modalDesc"></p>
+    <div class="grid-2">
+      <div class="detail-section">
+        <h3>Module</h3>
+        <p id="modalModule" style="font-size:0.85rem;"></p>
+      </div>
+      <div class="detail-section">
+        <h3>Version</h3>
+        <p id="modalVersion" style="font-size:0.85rem;"></p>
+      </div>
+    </div>
+    <div class="detail-section">
+      <h3>Key Files</h3>
+      <ul id="modalFiles"></ul>
+    </div>
+    <div class="detail-section">
+      <h3>Dependencies</h3>
+      <ul id="modalDeps"></ul>
+    </div>
+  </div>
+</div>
+
+<script>
+const moduleColors = {
+  'Core': '#22c55e',
+  'Rendering': '#0ea5e9',
+  'Effects': '#a855f7',
+  'Colors': '#eab308',
+  'Audio': '#ef4444',
+  'Feeds': '#06b6d4',
+  'Infrastructure': '#6366f1',
+};
+
+const statusLabels = {
+  shipped: 'Shipped',
+  done: 'Done',
+  active: 'In Progress',
+  planned: 'Planned',
+  future: 'Future',
+  deprecated: 'Deprecated'
+};
+
+const roadmap = {
+  Core: {
+    items: [
+      { id: 'basic-window', title: 'Basic Window', desc: '800x600 non-resizable eframe window with black background and 30 FPS render loop', status: 'shipped', version: 'v0.2.0', files: ['src/main.rs', 'src/app.rs'], deps: [] },
+      { id: 'config-system', title: 'Config System', desc: 'JSON config loading via serde with cell dimensions, effect toggles, and music toggle', status: 'shipped', version: 'v0.2.0', files: ['src/config.rs', 'config.json'], deps: [] },
+      { id: 'teletext-page-model', title: 'TeletextPage Model', desc: 'Data model for Teletext pages: page number, service name, content lines with word wrapping', status: 'shipped', version: 'v0.2.0', files: ['src/page.rs'], deps: [] },
+      { id: 'page-navigation', title: 'Page Navigation (0-9 keys)', desc: 'Keyboard input to navigate between Teletext pages by number, with page history', status: 'planned', version: 'v0.3.0', files: [], deps: ['teletext-page-model'] },
+      { id: 'subpage-cycling', title: 'Dynamic Subpage Cycling', desc: 'Automatic rotation between subpages on a configurable timer per page', status: 'planned', version: 'v0.3.0', files: [], deps: ['teletext-page-model'] },
+      { id: 'page-cache', title: 'Page Cache', desc: 'In-memory cache for rendered pages to avoid re-layout on revisit', status: 'future', version: 'future', files: [], deps: ['teletext-page-model'] },
+    ]
+  },
+
+  Rendering: {
+    items: [
+      { id: 'grid-layout', title: '40x24 Grid Layout', desc: 'Character-by-character grid rendering with configurable cell dimensions (default 20x26px)', status: 'shipped', version: 'v0.2.0', files: ['src/renderer.rs'], deps: [] },
+      { id: 'modeseven-font', title: 'Modeseven Font', desc: 'Custom monospace pixel font loaded from assets/fonts/Modeseven.ttf via ab_glyph', status: 'shipped', version: 'v0.2.0', files: ['src/main.rs', 'assets/fonts/Modeseven.ttf'], deps: [] },
+      { id: 'header-rendering', title: 'Authentic Header Rendering', desc: 'Teletext-standard header row: page number + "P" prefix (white), service name "Telefact" as yellow-on-red block, page indicator (white), and full timestamp Apr 14 14:22:33 (yellow), ported from the C# renderer', status: 'shipped', version: 'v0.2.1', files: ['src/app.rs'], deps: ['grid-layout'] },
+      { id: 'content-rendering', title: 'Content Word-Wrap', desc: 'Word-wrapped body text in cyan, paginated from TeletextPage model', status: 'shipped', version: 'v0.2.0', files: ['src/renderer.rs', 'src/page.rs'], deps: ['grid-layout', 'teletext-page-model'] },
+      { id: 'footer-rendering', title: 'Footer Bar', desc: 'White background footer bar with red text at bottom of screen', status: 'shipped', version: 'v0.2.0', files: ['src/renderer.rs'], deps: ['grid-layout'] },
+      { id: 'rss-fetching', title: 'RSS Feed Fetching', desc: 'HTTP client to fetch and parse RSS/Atom feeds into TeletextPage content', status: 'planned', version: 'v0.3.0', files: [], deps: ['teletext-page-model'] },
+      { id: 'formatting-references', title: 'Formatting Reference Sites', desc: 'zxnet.co.uk/teletext/viewer and nmsceefax.co.uk as code-based references for authentic page formatting (header row, navigation lines, page numbering, colors); port logic from their JS/teletext sources into Rust', status: 'active', version: 'v0.2.1', files: ['https://zxnet.co.uk/teletext/viewer/', 'https://nmsceefax.co.uk/'], deps: ['grid-layout', 'header-rendering'] },
+      { id: 'section-templates', title: 'Section Templates (News/Sport/Entertainment)', desc: 'Template-driven pages following classic Teletext conventions: section index page + story pages with consistent header, nav lines, and color use per section (News, Sport, Entertainment)', status: 'planned', version: 'v0.3.0', files: ['src/templates.rs', 'src/renderer.rs'], deps: ['formatting-references', 'teletext-page-model'] },
+      { id: 'tech-news-template', title: 'Tech News Template', desc: 'Dedicated Technology section template for tech-heavy RSS sources, matching the section template conventions with tech-specific color/layout', status: 'planned', version: 'v0.3.0', files: ['src/templates.rs'], deps: ['section-templates'] },
+      { id: 'music-chart-template', title: 'Music Top 40 Chart Template', desc: 'Chart page template rendering Top 40 countdown (rank, title, artist) from Canadian sources, with Billboard as a possible chart data source', status: 'planned', version: 'v0.3.0', files: ['src/templates.rs', 'src/rss.rs'], deps: ['section-templates'] },
+      { id: 'static-pages', title: 'Static Page Support', desc: 'Load static Teletext pages from local files (index, emergency contacts, etc.)', status: 'planned', version: 'v0.3.0', files: [], deps: ['teletext-page-model'] },
+      { id: 'font-fallback', title: 'Font Fallback Chain', desc: 'Graceful fallback to system fonts if Modeseven.ttf is missing', status: 'future', version: 'future', files: ['src/main.rs'], deps: ['modeseven-font'] },
+      { id: 'renderer-module', title: 'Renderer Module Port', desc: 'Port the C# Renderer class into src/renderer.rs (currently a stub): Render, DrawContent, DrawTeletextFooter, WrapTextToLines, so app.rs only drives the loop', status: 'planned', version: 'v0.2.1', files: ['src/renderer.rs', 'src/app.rs'], deps: ['header-rendering', 'grid-layout'] },
+    ]
+  },
+
+  Effects: {
+    items: [
+      { id: 'static-noise', title: 'Static Noise Overlay', desc: 'Semi-transparent white overlay (alpha=2) for subtle CRT static haze', status: 'shipped', version: 'v0.2.0', files: ['src/effects.rs'], deps: [] },
+      { id: 'scanlines', title: 'Scanlines', desc: 'Horizontal black lines every 2px (alpha=60) simulating CRT scanline pattern', status: 'shipped', version: 'v0.2.0', files: ['src/effects.rs'], deps: [] },
+      { id: 'banding-flicker', title: 'Banding Flicker', desc: 'Alternating semi-transparent band on top half every other frame (alpha=5)', status: 'shipped', version: 'v0.2.0', files: ['src/effects.rs'], deps: [] },
+      { id: 'rolling-scanline', title: 'Rolling Scanline', desc: '2px white bar that scrolls vertically down the screen (alpha=10, speed=2px/frame)', status: 'shipped', version: 'v0.2.0', files: ['src/effects.rs'], deps: [] },
+      { id: 'effect-toggles', title: 'Effect Toggle Wiring', desc: 'Wire config.json effect booleans to actually enable/disable each effect in the render loop', status: 'active', version: 'v0.2.1', files: ['src/effects.rs', 'src/config.rs'], deps: ['static-noise', 'scanlines', 'banding-flicker', 'rolling-scanline'] },
+      { id: 'configurable-speeds', title: 'Configurable Effect Speeds', desc: 'Add speed/spacing parameters to config.json for each effect (rolling bar speed, scanline spacing, flicker interval)', status: 'future', version: 'future', files: ['src/effects.rs', 'src/config.rs'], deps: ['effect-toggles'] },
+      { id: 'pixel-static', title: 'Pixel-Level Static', desc: 'Replace flat overlay with randomized colored pixel noise for more authentic CRT look', status: 'future', version: 'future', files: ['src/effects.rs'], deps: ['static-noise'] },
+    ]
+  },
+
+  Colors: {
+    items: [
+      { id: 'ebu-palette', title: 'EBU Teletext Palette', desc: '8-color palette as RGB tuples: Black, Red, Green, Yellow, Blue, Magenta, Cyan, White', status: 'shipped', version: 'v0.2.0', files: ['src/colors.rs'], deps: [] },
+      { id: 'accurate-rgb', title: 'Accurate EBU RGB Values', desc: 'Replace generic RGB values with precise EBU Teletext standard colors for authenticity', status: 'planned', version: 'v0.3.0', files: ['src/colors.rs'], deps: ['ebu-palette'] },
+      { id: 'double-height', title: 'Double-Height Characters', desc: 'Teletext control code for double-height text in header and important content', status: 'future', version: 'future', files: ['src/renderer.rs'], deps: ['ebu-palette'] },
+      { id: 'color-codes', title: 'In-Line Color Codes', desc: 'Parse Teletext color escape sequences in page content for multi-colored text', status: 'future', version: 'future', files: ['src/renderer.rs', 'src/page.rs'], deps: ['ebu-palette'] },
+    ]
+  },
+
+  Audio: {
+    items: [
+      { id: 'mp3-playback', title: 'MP3 Playback', desc: 'rodio-based MP3 playback with auto-scan of assets/music/ nested directories', status: 'shipped', version: 'v0.2.0', files: ['src/music.rs'], deps: [] },
+      { id: 'music-toggle', title: 'Music Toggle', desc: 'enable_music boolean in config.json to disable/enable music system', status: 'shipped', version: 'v0.2.0', files: ['src/music.rs', 'src/config.rs'], deps: ['mp3-playback'] },
+      { id: 'cross-platform-audio', title: 'Cross-Platform Audio', desc: 'Verify rodio works on Windows, macOS, and Linux; add ALSA/PulseAudio deps for Linux', status: 'active', version: 'v0.2.1', files: ['src/music.rs', 'Cargo.toml'], deps: ['mp3-playback'] },
+      { id: 'playlist-shuffle', title: 'Playlist Shuffle', desc: 'Randomized track order with no-repeat-until-all-played logic', status: 'planned', version: 'v0.3.0', files: ['src/music.rs'], deps: ['mp3-playback'] },
+      { id: 'volume-control', title: 'Volume Control', desc: 'Configurable volume level in config.json with runtime adjustment', status: 'future', version: 'future', files: ['src/music.rs', 'src/config.rs'], deps: ['mp3-playback'] },
+    ]
+  },
+
+  Feeds: {
+    items: [
+      { id: 'cbc-feed-loop', title: 'CBC News Feed Loop', desc: 'Loop engineering to keep CBC News feeds fresh: Top Stories, Canada, Politics, Business, Technology & Science from rss.cbc.ca/lineup/*.xml; continuous fetch + subpage rotation once formatting is in place', status: 'planned', version: 'v0.3.0', files: ['src/rss.rs', 'src/config.rs', 'config.json'], deps: ['rss-fetching', 'subpage-cycling', 'formatting-references'] },
+      { id: 'generic-feed-loop', title: 'Generic RSS Rotation Loop', desc: 'Generalized polling loop over multiple RSS feeds (BBC, NYT, Guardian) rotating stories onto numbered pages at configurable intervals', status: 'planned', version: 'v0.3.0', files: ['src/rss.rs', 'src/app.rs'], deps: ['cbc-feed-loop'] },
+      { id: 'tech-hackernews-feeds', title: 'Tech & Hacker News Feeds', desc: 'Expand coverage with tech-heavy RSS sources and Hacker News (news.ycombinator.com/rss) later in the project', status: 'future', version: 'future', files: [], deps: ['generic-feed-loop'] },
+    ]
+  },
+
+  Infrastructure: {
+    items: [
+      { id: 'rust-scaffold', title: 'Rust Project Scaffold', desc: 'Cargo.toml, src/ modules, assets/ directory, config.json, build/run/clean scripts', status: 'shipped', version: 'v0.2.0', files: ['Cargo.toml', 'src/*.rs', 'scripts/*.ps1', 'config.json'], deps: [] },
+      { id: 'interactive-roadmap', title: 'Interactive Roadmap', desc: 'Kanban-style HTML board with status filters, module filters, search, and detail modals', status: 'shipped', version: 'v0.2.0', files: ['docs/roadmap.html'], deps: [] },
+      { id: 'raspi-teletext-ref', title: 'raspi-teletext Reference', desc: 'ali1234/raspi-teletext generates a real teletext signal in software (C): 42-byte packet format, hamming.c encoding, packet scheduling — reference if we ever emit broadcast or encode raw control codes', status: 'future', version: 'future', files: ['https://github.com/ali1234/raspi-teletext'], deps: [] },
+      { id: 'vhs-teletext-ref', title: 'vhs-teletext Reference', desc: 'ali1234/vhs-teletext (Python) recovers and processes teletext packet streams: t42 format, deconvolution, hamming decode — useful reference for the teletext data model and packet handling', status: 'future', version: 'future', files: ['https://github.com/ali1234/vhs-teletext'], deps: [] },
+      { id: 'build-scripts', title: 'Build/Run/Clean Scripts', desc: 'PowerShell scripts for cargo build (Debug/Release), cargo run, and cargo clean', status: 'shipped', version: 'v0.2.0', files: ['scripts/build.ps1', 'scripts/run.ps1', 'scripts/clean.ps1'], deps: ['rust-scaffold'] },
+      { id: 'cross-platform-scripts', title: 'Cross-Platform Scripts', desc: 'Add bash equivalents (build.sh, run.sh, clean.sh) for macOS/Linux users', status: 'planned', version: 'v0.3.0', files: [], deps: ['build-scripts'] },
+      { id: 'github-actions', title: 'GitHub Actions CI', desc: 'CI pipeline: cargo check, cargo test, cargo clippy, cargo fmt check on push/PR', status: 'planned', version: 'v0.3.0', files: [], deps: ['rust-scaffold'] },
+      { id: 'dead-code-cleanup', title: 'Retire C# Codebase', desc: 'Retire C# only after full port to Rust: (1) port Renderer logic into src/renderer.rs (currently a stub, logic is inline in app.rs), (2) port configurable effect speeds (RollingScanlineSpeed, BandingFlickerSpeed, StaticScanlineSpacing), (3) music auto-advance on track end. Then delete all .cs/.csproj/.sln files.', status: 'active', version: 'v0.2.1', files: ['*.cs', '*.csproj', '*.sln'], deps: ['renderer-module', 'configurable-speeds', 'playlist-advance'] },
+      { id: 'playlist-advance', title: 'Playlist Auto-Advance', desc: 'Advance to the next track automatically when the current track ends, not only via manual next/prev', status: 'planned', version: 'v0.3.0', files: ['src/music.rs'], deps: ['mp3-playback'] },
+      { id: 'reference-porting', title: 'Port from Reference Sources', desc: 'Port any needed logic from the reference codebases into Rust: teletext.js/renderer.js (zxnet/nmsceefax), vhs-teletext (Python), raspi-teletext (C), and the legacy C# renderer', status: 'active', version: 'v0.2.1', files: ['src/*.rs'], deps: ['formatting-references'] },
+      { id: 'version-alignment', title: 'Version Alignment', desc: 'Align .csproj version, Program.cs title, and changelog to consistent numbering', status: 'planned', version: 'v0.2.1', files: ['Telefact.csproj', 'Program.cs', 'changelog.md'], deps: [] },
+      { id: 'release-packaging', title: 'Release Packaging', desc: 'cargo build --release + bundle assets (fonts, music, config) into distributable ZIP', status: 'future', version: 'future', files: [], deps: ['build-scripts'] },
+      { id: 'installer', title: 'Windows Installer', desc: 'MSI or NSIS installer with Start Menu shortcut, uninstaller, and config persistence', status: 'future', version: 'future', files: [], deps: ['release-packaging'] },
+    ]
+  },
+};
+
+const board = document.getElementById('board');
+
+function render() {
+  board.innerHTML = '';
+  for (const [moduleName, module] of Object.entries(roadmap)) {
+    const col = document.createElement('div');
+    col.className = 'column';
+    col.dataset.module = moduleName;
+
+    const color = moduleColors[moduleName] || '#6366f1';
+
+    const header = document.createElement('div');
+    header.className = 'column-header';
+    header.style.background = `linear-gradient(135deg, ${color} 0%, ${color}dd 100%)`;
+    header.innerHTML = `${moduleName} <span class="column-count"></span>`;
+
+    const body = document.createElement('div');
+    body.className = 'column-body';
+
+    for (const item of module.items) {
+      const card = document.createElement('div');
+      card.className = `card ${item.status}`;
+      card.dataset.id = item.id;
+      card.innerHTML = `
+        <div class="card-title">${item.title}</div>
+        <div class="card-desc">${item.desc}</div>
+        <span class="version-tag">${item.version}</span>
+      `;
+      card.addEventListener('click', () => openModal(item, moduleName));
+      body.appendChild(card);
+    }
+
+    col.appendChild(header);
+    col.appendChild(body);
+    board.appendChild(col);
+  }
+  updateCounts();
+}
+
+let currentStatusFilter = 'all';
+let currentModuleFilter = 'all';
+let currentSearch = '';
+
+function updateCounts() {
+  document.querySelectorAll('.column').forEach(col => {
+    if (col.style.display === 'none') return;
+    const visible = [...col.querySelectorAll('.card:not(.hidden)')].length;
+    const total = col.querySelectorAll('.card').length;
+    const el = col.querySelector('.column-count');
+    el.textContent = visible === total ? total + '' : visible + '/' + total;
+  });
+}
+
+function applyFilters() {
+  const term = currentSearch.toLowerCase().trim();
+  let totalVisible = 0;
+
+  document.querySelectorAll('.column').forEach(col => {
+    const moduleMatch = currentModuleFilter === 'all' || col.dataset.module === currentModuleFilter;
+    if (!moduleMatch) { col.style.display = 'none'; return; }
+    col.style.display = '';
+
+    let colVisible = 0;
+    col.querySelectorAll('.card').forEach(card => {
+      const statusMatch = currentStatusFilter === 'all' || card.classList.contains(currentStatusFilter);
+      let searchMatch = true;
+      if (term) {
+        const title = (card.querySelector('.card-title')?.textContent || '').toLowerCase();
+        const desc  = (card.querySelector('.card-desc')?.textContent  || '').toLowerCase();
+        const ver   = (card.querySelector('.version-tag')?.textContent || '').toLowerCase();
+        const mod   = (col.dataset.module || '').toLowerCase();
+        searchMatch = title.includes(term) || desc.includes(term) || ver.includes(term) || mod.includes(term);
+      }
+      const visible = statusMatch && searchMatch;
+      card.classList.toggle('hidden', !visible);
+      if (visible) colVisible++;
+    });
+
+    col.dataset.visible = colVisible;
+    totalVisible += colVisible;
+  });
+
+  const cols = Array.from(document.querySelectorAll('.column'));
+  cols.sort((a, b) => {
+    const aVis = parseInt(a.dataset.visible || '0');
+    const bVis = parseInt(b.dataset.visible || '0');
+    if (aVis === 0 && bVis > 0) return 1;
+    if (aVis > 0 && bVis === 0) return -1;
+    return 0;
+  });
+  cols.forEach(c => board.appendChild(c));
+
+  const noRes = document.getElementById('no-results');
+  if (noRes) noRes.style.display = (term && totalVisible === 0) ? 'block' : 'none';
+  updateCounts();
+}
+
+const filterBtns = document.querySelectorAll('#filters button');
+filterBtns.forEach(btn => btn.addEventListener('click', () => {
+  currentStatusFilter = btn.dataset.filter;
+  filterBtns.forEach(b => b.classList.toggle('active', b.dataset.filter === currentStatusFilter));
+  applyFilters();
+}));
+
+const moduleFilterContainer = document.getElementById('module-filters');
+const modLabel = document.createElement('span');
+modLabel.className = 'filter-label';
+modLabel.textContent = 'Module';
+moduleFilterContainer.appendChild(modLabel);
+
+const modAllBtn = document.createElement('button');
+modAllBtn.className = 'active';
+modAllBtn.dataset.module = 'all';
+modAllBtn.textContent = 'All';
+moduleFilterContainer.appendChild(modAllBtn);
+
+for (const moduleName of Object.keys(roadmap)) {
+  const btn = document.createElement('button');
+  btn.dataset.module = moduleName;
+  const color = moduleColors[moduleName] || '#6366f1';
+  btn.innerHTML = `<span class="filter-dot" style="background:${color}"></span>${moduleName.toUpperCase()}`;
+  moduleFilterContainer.appendChild(btn);
+}
+
+moduleFilterContainer.querySelectorAll('button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentModuleFilter = btn.dataset.module;
+    moduleFilterContainer.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+    applyFilters();
+  });
+});
+
+const noResultsEl = document.createElement('div');
+noResultsEl.id = 'no-results';
+noResultsEl.className = 'no-results';
+noResultsEl.textContent = 'No matching features found.';
+document.getElementById('board').after(noResultsEl);
+
+const searchInput = document.getElementById('searchInput');
+const searchClear = document.getElementById('searchClear');
+searchInput.addEventListener('input', () => {
+  currentSearch = searchInput.value;
+  searchClear.style.display = currentSearch ? 'block' : 'none';
+  applyFilters();
+});
+searchClear.addEventListener('click', () => {
+  searchInput.value = '';
+  currentSearch = '';
+  searchClear.style.display = 'none';
+  searchInput.focus();
+  applyFilters();
+});
+
+const modal = document.getElementById('modal');
+function openModal(item, moduleName) {
+  document.getElementById('modalBadge').className = `status-badge ${item.status}`;
+  document.getElementById('modalBadge').textContent = statusLabels[item.status] || item.status;
+  document.getElementById('modalTitle').textContent = item.title;
+  document.getElementById('modalDesc').textContent = item.desc;
+  document.getElementById('modalModule').textContent = moduleName;
+  document.getElementById('modalVersion').textContent = item.version;
+
+  const filesEl = document.getElementById('modalFiles');
+  filesEl.innerHTML = '';
+  if (item.files.length === 0) filesEl.innerHTML = '<li style="color:#64748b;">(not yet scoped)</li>';
+  else item.files.forEach(f => { const li = document.createElement('li'); li.innerHTML = `<span class="code">${f}</span>`; filesEl.appendChild(li); });
+
+  const depsEl = document.getElementById('modalDeps');
+  depsEl.innerHTML = '';
+  if (item.deps.length === 0) depsEl.innerHTML = '<li style="color:#64748b;">(none)</li>';
+  else item.deps.forEach(d => { const li = document.createElement('li'); li.textContent = d; depsEl.appendChild(li); });
+
+  modal.classList.add('open');
+}
+document.getElementById('modalClose').addEventListener('click', () => modal.classList.remove('open'));
+modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') modal.classList.remove('open'); });
+
+render();
+</script>
+</body>
+</html>
