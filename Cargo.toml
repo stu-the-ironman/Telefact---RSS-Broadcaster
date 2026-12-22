@@ -1,3 +1,7 @@
+[workspace]
+members = [".", "crates/telefact-core"]
+resolver = "2"
+
 [package]
 name = "telefact"
 version = "0.2.0"

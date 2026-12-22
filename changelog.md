@@ -2,6 +2,21 @@
 
 ---
 
+## [0.3.0] - 2026-12-22 (slice 1: core workspace)
+### Added
+- Cargo workspace root retaining the legacy `telefact` egui package, with a new UI-independent `crates/telefact-core` crate.
+- ETS 300 706 Level 1 grid/cell model (`40x24` page area plus Telefact chrome) with spacing attributes per clause 12.2: Set-At/Set-After timing, hold/release mosaics, contiguous/separated graphics, double height, flash, conceal and boxing flags.
+- Raw WST row decoder aligned with Table 26 and Table 47 defaults: contiguous graphics at start of row, G0 alphanumerics at G1 columns 4/5, and held-mosaic rules (bit 6 selection, original separated form, reset on mode/size change only).
+- Fixed eight-colour Teletext palette with RGB, hex and ANSI mappings shared by every frontend.
+- Section-based config schema with migration from legacy `rss_feeds`/`rss_page_start`, atomic save, and an admin service for adding, updating, removing, enabling and reordering sections plus rotation settings.
+- Rotation engine, RSS parsing and `feed_to_pages`, index page templates, and shared header/status chrome.
+- `docs/teletext-compliance.md` recording the specification baseline and Level 1 conformance notes.
+
+### Changed
+- `Cargo.toml` is now a workspace root; the existing egui package builds unchanged.
+
+---
+
 ## [0.1.10]
 - New changes
 
