@@ -418,23 +418,17 @@ fn fallback_pattern(ch: char) -> Option<[&'static str; 8]> {
 
 fn fallback_bitmap(ch: char, config: &RenderConfig) -> Option<GlyphBitmap> {
     let pattern = fallback_pattern(ch)?;
-    let target_w = (config.cell_width as f32 * 0.9) / 8.0;
-    let target_h = (config.cell_height as f32 * 0.9) / 8.0;
-    let scale = target_w.min(target_h).floor().max(1.0) as u32;
-    let width = 8 * scale;
-    let height = 8 * scale;
+    // Fit the 8x8 pattern into ~90% of the cell without ever exceeding it,
+    // scaling x and y independently so the fallback matches the cell aspect.
+    let width = ((config.cell_width * 9) / 10).clamp(1, config.cell_width);
+    let height = ((config.cell_height * 9) / 10).clamp(1, config.cell_height);
     let mut data = vec![0u8; (width * height) as usize];
-    for (row_idx, row) in pattern.iter().enumerate() {
-        for (col_idx, byte) in row.bytes().enumerate() {
-            if byte != b'#' {
-                continue;
-            }
-            for sy in 0..scale {
-                let ty = row_idx as u32 * scale + sy;
-                for sx in 0..scale {
-                    let tx = col_idx as u32 * scale + sx;
-                    data[(ty * width + tx) as usize] = 255;
-                }
+    for ty in 0..height {
+        let sy = (ty * 8 / height) as usize;
+        for tx in 0..width {
+            let sx = (tx * 8 / width) as usize;
+            if pattern[sy].as_bytes()[sx] == b'#' {
+                data[(ty * width + tx) as usize] = 255;
             }
         }
     }
@@ -442,8 +436,8 @@ fn fallback_bitmap(ch: char, config: &RenderConfig) -> Option<GlyphBitmap> {
         width,
         height,
         data,
-        offset_x: ((config.cell_width.saturating_sub(width)) / 2) as i32,
-        offset_y: ((config.cell_height.saturating_sub(height)) / 2) as i32,
+        offset_x: ((config.cell_width - width) / 2) as i32,
+        offset_y: ((config.cell_height - height) / 2) as i32,
     })
 }
 
@@ -898,6 +892,17 @@ mod tests {
             }
         }
         assert!(outside.is_empty(), "glyphs outside cell: {outside:?}");
+    }
+
+    #[test]
+    fn fallback_glyphs_fit_tiny_cells() {
+        let r = Renderer::new(RenderConfig::from_cell_size(4, 4, 25).unwrap()).unwrap();
+        for ch in ['←', '→', '↑', '–', '‖', '■'] {
+            let bitmap = r.glyphs.get(&ch).unwrap();
+            assert!(bitmap.width > 0 && bitmap.height > 0);
+            assert!(bitmap.width <= 4 && bitmap.height <= 4);
+            assert!(bitmap.offset_x >= 0 && bitmap.offset_y >= 0);
+        }
     }
 
     #[test]

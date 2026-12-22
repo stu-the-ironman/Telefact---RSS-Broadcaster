@@ -12,8 +12,9 @@
 - New `crates/telefact-render` crate: pure-CPU 40x25 grid to RGBA frame renderer.
   - Embedded `Modeseven.ttf`, default 1200x900 (exact 4:3, 30x36 px cells) at 25 fps, configurable cell/frame size and fps.
   - Double-height glyphs stretched over the following row (which is ignored in those columns), 2x3 contiguous/separated mosaics, flash phase, conceal reveal option.
-  - Built-in pixel fallbacks for UK glyphs missing from Modeseven (arrows, en dash, double vertical bar, filled square).
+  - Built-in pixel fallbacks for UK glyphs missing from Modeseven (arrows, en dash, double vertical bar, filled square), scaled to fit the cell aspect without overflowing even in tiny cells.
   - Optional `PostProcess` pipeline hook for future effects; no effects attached by default.
+  - `examples/preview.rs`: renders index, story, sample and glyph pages to PPM files for inspection/conversion with FFmpeg.
 
 ### Changed
 - RSS parser now handles CDATA sections, preserves unknown HTML entities for sanitisation, and stores sanitised G0 text for titles, descriptions, links and feed titles.

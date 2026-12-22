@@ -16,12 +16,13 @@
   - `Frame` RGBA buffer with clipped rect/pixel operations.
   - `Renderer` using embedded `Assets/Fonts/Modeseven.ttf` (fontdue rasteriser), hard-thresholded coverage for crisp Teletext pixels.
   - `RenderConfig` defaults to 1200x900 @ 25 fps; validates frame/cell/fps inputs; derives from `BroadcastSettings`.
-  - Renders alpha glyphs with UK national subset mapping, fallback 8x8 pixel glyphs for missing arrows/en dash/double vertical bar/filled square, 6-block mosaics (contiguous/separated), double-height vertical stretch overriding the following row, flash phase, conceal/reveal, and optional `PostProcess` stages.
+  - Renders alpha glyphs with UK national subset mapping, fallback 8x8 pixel glyphs for missing arrows/en dash/double vertical bar/filled square (fitted to cell aspect without overflow), 6-block mosaics (contiguous/separated), double-height vertical stretch overriding the following row, flash phase, conceal/reveal, and optional `PostProcess` stages.
+  - Added `examples/preview.rs` preview exporter (1200x900 PPM per page; convert to PNG with FFmpeg).
 
 ### Validation
 - `cargo check --workspace` - passed (root `telefact`, `telefact-core`, `telefact-render`).
 - `cargo clippy -p telefact-core -p telefact-render --all-targets -- -D warnings` - passed.
-- `cargo test -p telefact-core -p telefact-render` - 124 core tests + 21 render tests passed, 0 failed.
+- `cargo test -p telefact-core -p telefact-render` - 124 core tests + 22 render tests passed, 0 failed.
 
 ### Intentionally excluded
 - Pre-existing uncommitted changes in `src/app.rs`, `src/main.rs`, `src/templates.rs` are still untouched and uncommitted.
