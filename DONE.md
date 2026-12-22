@@ -1,5 +1,39 @@
 # Done Log
 
+## 2026-12-22 - Slice 2: text pipeline, timing/cache, `telefact-render`
+
+### Completed
+- Added `charset` module with `NationalOption` (Primary, English), G0 Unicode mapping (`latin_g0_char`), `encode_glyph` and Unicode-to-G0 `encode_text` with punctuation normalisation and accent transliteration.
+- Added `text` module: HTML entity decoder, tag stripper, whitespace collapse, `clean_feed_text` and `sanitize_feed_text`.
+- Updated RSS parsing to handle `CDATA`, avoid dropping text with unknown named entities, and sanitise feed titles, item titles/descriptions/links into G0 text. Story pages reserve rows 0-2 for the title panel.
+- Rewrote `wrap_text` to measure cells per character, pad to width and split overlong words.
+- Added `cache` module (`rss` feature): timestamped `FeedCache` (success/failure tracking, last-good retention, explicit-`now` refresh due/staleness, `due_sections_for_refresh`, URL pruning, JSON round-trip and atomic save).
+- Added `timing` module: exact rational frame duration/index conversion, `FrameClock`, carousel slot timeline alignment with `slot_at_frame`/`slot_at_time` and UTC Teletext timestamp formatting.
+- Added `RotationEngine::set_slot` / `current_index`.
+- Added overwrite test for `ConfigSettings::save_to`; fixed the leftover-temp test filter to scope to its own file.
+- Changed default broadcast geometry to 1200x900 (30x36 px cells, 25 fps, exact 4:3).
+- Created `crates/telefact-render`:
+  - `Frame` RGBA buffer with clipped rect/pixel operations.
+  - `Renderer` using embedded `Assets/Fonts/Modeseven.ttf` (fontdue rasteriser), hard-thresholded coverage for crisp Teletext pixels.
+  - `RenderConfig` defaults to 1200x900 @ 25 fps; validates frame/cell/fps inputs; derives from `BroadcastSettings`.
+  - Renders alpha glyphs with UK national subset mapping, fallback 8x8 pixel glyphs for missing arrows/en dash/double vertical bar/filled square, 6-block mosaics (contiguous/separated), double-height vertical stretch overriding the following row, flash phase, conceal/reveal, and optional `PostProcess` stages.
+
+### Validation
+- `cargo check --workspace` - passed (root `telefact`, `telefact-core`, `telefact-render`).
+- `cargo clippy -p telefact-core -p telefact-render --all-targets -- -D warnings` - passed.
+- `cargo test -p telefact-core -p telefact-render` - 124 core tests + 21 render tests passed, 0 failed.
+
+### Intentionally excluded
+- Pre-existing uncommitted changes in `src/app.rs`, `src/main.rs`, `src/templates.rs` are still untouched and uncommitted.
+- No broadcast or TUI crate yet; the renderer is CPU-only and not wired to FFmpeg/OpenTUI.
+
+### Follow-ups
+- Slice 3: `telefact-broadcast` runtime owning `AdminService`, feed refresh loop driven by `due_sections_for_refresh`, cache persistence, rotation timeline, and FFmpeg sidecar (raw RGBA @ 25 fps + music playlist to file or RTMP).
+- Slice 4: `telefact-tui` OpenTUI viewer/admin control room using shared palette/chrome and font-surface rule.
+- Remaining spec work: ESC/national option switching per row, double width/size (0x0E/0x0F), box clipping model, Level 1.5 X/26, G3 line drawing.
+
+---
+
 ## 2026-12-22 - Slice 1: Cargo workspace and `telefact-core`
 
 ### Completed

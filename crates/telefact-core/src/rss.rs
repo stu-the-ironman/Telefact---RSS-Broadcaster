@@ -1,15 +1,18 @@
+use crate::charset::NationalOption;
 use crate::color::TeletextColor;
 use crate::page::{wrap_text, BoxPanel, ContentLine, TeletextPage};
+use crate::text::sanitize_feed_text;
 use quick_xml::events::Event;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RssItem {
     pub title: String,
     pub description: String,
     pub link: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RssFeed {
     pub title: String,
     pub items: Vec<RssItem>,
@@ -65,7 +68,32 @@ pub fn parse_rss(xml: &str) -> Result<RssFeed, String> {
                 }
             }
             Ok(Event::Text(e)) => {
-                let text = e.unescape().unwrap_or_default().to_string();
+                // Keep raw text; entity decoding happens in `sanitize_feed_text`
+                // so XML/HTML entities in both escaped and CDATA text are handled
+                // uniformly and unknown HTML entities are not dropped.
+                let text = String::from_utf8_lossy(e.as_ref());
+                if in_title {
+                    if in_item {
+                        if let Some(ref mut item) = current_item {
+                            item.title.push_str(&text);
+                        }
+                    } else if in_channel {
+                        feed_title.push_str(&text);
+                    }
+                }
+                if in_description {
+                    if let Some(ref mut item) = current_item {
+                        item.description.push_str(&text);
+                    }
+                }
+                if in_link {
+                    if let Some(ref mut item) = current_item {
+                        item.link.push_str(&text);
+                    }
+                }
+            }
+            Ok(Event::CData(e)) => {
+                let text = String::from_utf8_lossy(e.as_ref());
                 if in_title {
                     if in_item {
                         if let Some(ref mut item) = current_item {
@@ -91,7 +119,11 @@ pub fn parse_rss(xml: &str) -> Result<RssFeed, String> {
                 match tag.as_str() {
                     "channel" => in_channel = false,
                     "item" => {
-                        if let Some(item) = current_item.take() {
+                        if let Some(mut item) = current_item.take() {
+                            item.title = sanitize_feed_text(&item.title, NationalOption::English);
+                            item.description =
+                                sanitize_feed_text(&item.description, NationalOption::English);
+                            item.link = sanitize_feed_text(&item.link, NationalOption::English);
                             items.push(item);
                         }
                         in_item = false;
@@ -114,9 +146,12 @@ pub fn parse_rss(xml: &str) -> Result<RssFeed, String> {
         buf.clear();
     }
 
-    if feed_title.is_empty() {
-        feed_title = "RSS Feed".to_owned();
-    }
+    let feed_title = sanitize_feed_text(&feed_title, NationalOption::English);
+    let feed_title = if feed_title.is_empty() {
+        "RSS Feed".to_owned()
+    } else {
+        feed_title
+    };
 
     Ok(RssFeed {
         title: feed_title,
@@ -149,7 +184,13 @@ pub fn feed_to_pages_limited(
         let page_num = start_page.saturating_add(i as u16);
         let sub = 1u8;
 
-        let mut content: Vec<ContentLine> = Vec::new();
+        // The title panel occupies body rows 0-2 (top border, title, bottom
+        // border), so the story description begins on row 3.
+        let mut content: Vec<ContentLine> = vec![
+            ContentLine::new("", TeletextColor::White),
+            ContentLine::new("", TeletextColor::White),
+            ContentLine::new("", TeletextColor::White),
+        ];
         let desc_lines = wrap_text(&item.description, max_line_len);
         for line in &desc_lines {
             content.push(ContentLine::new(line, TeletextColor::Cyan));
@@ -164,9 +205,10 @@ pub fn feed_to_pages_limited(
             }
         }
 
+        let panel_title: String = item.title.chars().take(max_line_len).collect();
         let panels = vec![BoxPanel {
             start_row: 0,
-            lines: vec![ContentLine::new(&item.title, TeletextColor::Yellow)],
+            lines: vec![ContentLine::new(&panel_title, TeletextColor::Yellow)],
             border_color: TeletextColor::Red,
             fill_color: None,
         }];
@@ -263,5 +305,62 @@ mod tests {
         let pages = feed_to_pages(&feed, 300);
         assert_eq!(pages.len(), 1);
         assert_eq!(pages[0].page_number, 300);
+    }
+
+    #[test]
+    fn parse_sanitizes_cdata_markup_and_entities() {
+        let xml = r#"<?xml version="1.0"?>
+<rss version="2.0">
+  <channel>
+    <title><![CDATA[News &amp; Sport]]></title>
+    <item>
+      <title>It&#8217;s &pound;5 &#8212; <![CDATA[<b>Big</b> news]]></title>
+      <description><![CDATA[<p>First &nbsp; line</p><p>Second &amp; third</p>]]></description>
+      <link>https://example.com/a?x=1&amp;y=2</link>
+    </item>
+  </channel>
+</rss>"#;
+        let feed = parse_rss(xml).unwrap();
+        assert!(feed.title.is_ascii());
+        assert!(feed.title.contains("News & Sport"));
+        let item = &feed.items[0];
+        assert!(item.title.is_ascii());
+        assert!(item.title.contains("It's"));
+        assert!(item.title.bytes().any(|b| b == 0x23), "pound code");
+        assert!(item.title.contains("Big news"));
+        assert!(!item.title.contains('<'));
+        assert!(item.description.contains("First line"));
+        assert!(item.description.contains("Second & third"));
+        assert_eq!(item.link, "https://example.com/a?x=1&y=2");
+    }
+
+    #[test]
+    fn parse_handles_unknown_named_entities_without_dropping_text() {
+        let xml = r#"<rss version="2.0"><channel><title>T</title><item>
+            <title>Fish &amp; Chips &nbsp; today</title>
+            <description>&lt;p&gt;Hello&lt;/p&gt;</description>
+        </item></channel></rss>"#;
+        let feed = parse_rss(xml).unwrap();
+        assert!(feed.items[0].title.contains("Fish & Chips"));
+        assert!(feed.items[0].title.contains("today"));
+        assert_eq!(feed.items[0].description, "Hello");
+    }
+
+    #[test]
+    fn feed_pages_render_sanitised_titles_and_descriptions() {
+        let xml = r#"<rss version="2.0"><channel><title>Feed</title><item>
+            <title>Headline</title>
+            <description><![CDATA[<p>Body</p>]]></description>
+        </item></channel></rss>"#;
+        let feed = parse_rss(xml).unwrap();
+        let pages = feed_to_pages(&feed, 200);
+        let rows = pages[0].body_rows();
+        let text: String = rows
+            .iter()
+            .flat_map(|row| row.iter().map(|cell| cell.glyph as char))
+            .collect();
+        assert!(text.contains("Headline"));
+        assert!(text.contains("Body"));
+        assert!(!text.contains('<'));
     }
 }

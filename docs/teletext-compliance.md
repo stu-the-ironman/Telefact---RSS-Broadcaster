@@ -20,21 +20,25 @@ ETS 300 706.
 | Spacing attributes `0x00-0x1F` | EN 300 706 clause 12.2, table 26 | Implemented in `grid::parse_wst_line` |
 | Start-of-row defaults | EN 300 706 table 26 | Alpha White, steady, end box, normal size, contiguous mosaic graphics, black background, released mosaics, conceal off |
 | Set-At / Set-After timing | EN 300 706 table 26 | Control cell uses previous state for Set-After codes, new state for Set-At codes |
-| Double height `0x0D` | EN 300 706 table 26 code 0/D | Flag stored per cell; characters stretch into the following row (renderer resolution) |
-| Conceal `0x18` | EN 300 706 table 26 code 1/8 | Flag stored per cell; cleared by colour codes; renderer shows spaces until revealed |
-| Flash `0x08` / steady `0x09` | EN 300 706 table 26 | Flag stored per cell |
-| Start box `0x0B` / end box `0x0A` | EN 300 706 table 26 | Flag stored per cell |
-| Contiguous / separated mosaics `0x19` / `0x1A` | EN 300 706 table 26 | Flag stored per cell; contiguous is the default |
+| Double height `0x0D` | EN 300 706 table 26 code 0/D | Flag stored per cell; `telefact-render` stretches the glyph over the following row and ignores that row's cells in the covered columns |
+| Conceal `0x18` | EN 300 706 table 26 code 1/8 | Flag stored per cell; cleared by colour codes; `telefact-render` renders spaces unless `reveal_conceal` is enabled |
+| Flash `0x08` / steady `0x09` | EN 300 706 table 26 | Flag stored per cell; `telefact-render` blinks on frame clock (~1 Hz half-period) |
+| Start box `0x0B` / end box `0x0A` | EN 300 706 table 26 | Flag stored per cell; box clipping model deferred |
+| Contiguous / separated mosaics `0x19` / `0x1A` | EN 300 706 table 26 | Flag stored per cell; contiguous is the default; `telefact-render` draws 2x3 blocks with a background gap when separated |
 | Hold / release mosaics `0x1E` / `0x1F` | EN 300 706 table 26 codes 1/E, 1/F | Held G1 block replaces attribute spaces; most recent mosaic code with bit 6 set; original separated form preserved; reset on mode or size change, not on release or colour change within mosaics mode |
 | G1 block mosaics | EN 300 706 clause 15.7.1, table 47 | 6-bit pattern decoder (`mosaic_pattern`): bit 0-4 TL/TR/ML/MR/LL, bit 5 LR; codes `0x40-0x5F` take G0 alphanumerics |
+| G0 character set and English national option subset | EN 300 706 clause 15.6.2, tables 35/36 | `charset` maps G0 codes to Unicode (`latin_g0_char`) and encodes/transliterates Unicode text into 7-bit G0 (`encode_text`); Primary and English subsets implemented |
+| Feed text sanitisation | practical extension | `text` decodes HTML entities, strips tags, collapses whitespace and encodes to G0; RSS parser handles CDATA and sanitises all text fields |
 | Page numbering 100-899 | EN 300 706 Annex A / E.15 | Validated in `page` and `admin` |
+| CPU renderer | ETSI display conventions | `telefact-render`: 40x25 grid, 1200x900 (30x36 px cells, exact 4:3) default, embedded Modeseven font with pixel fallbacks for glyphs missing from the font, optional post-processing hook (no effects attached) |
 
 ## Deliberately deferred
 
-- National option sub-sets and G0 character-set / ESC (1/B) handling.
+- ESC (1/B) switching between G0 sets per row and the other national option subsets beyond Primary/English.
 - Level 1.5 non-spacing attributes and packets X/26.
 - Level 2.5/3.5 spacing attributes `0x0E` (double width) and `0x0F` (double size); they currently occupy a cell with no state response.
+- Box clipping model for newsflash/subtitle boxed regions (flags are stored per cell but no page-level box model yet).
 - G3 smooth mosaics and line drawing, DRCS, objects.
 - Row 0 header packet fields and decoder transmission packet parsing; pages are authored/constructed in-process for the broadcast pipeline.
-- Post-processing effects (scanlines/CRT/static) are intentionally absent from the clean renderer; a hook is reserved for a later slice.
+- Post-processing effects (scanlines/CRT/static) are intentionally absent from the clean renderer; `telefact_render::PostProcess` is the reserved hook for a later slice.
 - Fastext linking (future only).

@@ -86,7 +86,8 @@ impl Default for RotationSettings {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct BroadcastSettings {
-    /// Output frame width in pixels (default 4:3 PAL-friendly 960x720).
+    /// Output frame width in pixels. Default 1200x900 is exact 4:3 for the
+    /// 40x25 Telefact grid at 30x36 px cells.
     pub width: u32,
     pub height: u32,
     pub fps: u32,
@@ -107,8 +108,8 @@ pub struct BroadcastSettings {
 impl Default for BroadcastSettings {
     fn default() -> Self {
         Self {
-            width: 960,
-            height: 720,
+            width: 1200,
+            height: 900,
             fps: 25,
             music_dir: "Assets/Music".to_owned(),
             shuffle_music: true,
@@ -425,15 +426,42 @@ mod tests {
         config.save_to(&path).unwrap();
         let loaded = ConfigSettings::load_from(&path).unwrap();
         assert_eq!(loaded.broadcast.width, 1280);
+        let tmp_prefix = format!(".{}.", path.file_name().unwrap().to_string_lossy());
         let leftovers: Vec<_> = std::fs::read_dir(path.parent().unwrap())
             .unwrap()
             .flatten()
             .filter(|entry| {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                name.starts_with('.') && name.ends_with(".tmp")
+                name.starts_with(&tmp_prefix) && name.ends_with(".tmp")
             })
             .collect();
         assert!(leftovers.is_empty());
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn save_to_overwrites_existing_file() {
+        let path = temp_path("config-overwrite");
+        let mut config = ConfigSettings::default();
+        config.broadcast.width = 1200;
+        config.save_to(&path).unwrap();
+        config.broadcast.width = 1920;
+        config.broadcast.height = 1080;
+        config.enable_music = true;
+        config.save_to(&path).unwrap();
+        let loaded = ConfigSettings::load_from(&path).unwrap();
+        assert_eq!(loaded.broadcast.width, 1920);
+        assert_eq!(loaded.broadcast.height, 1080);
+        assert!(loaded.enable_music);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn default_broadcast_geometry_is_exact_4_3() {
+        let broadcast = BroadcastSettings::default();
+        assert_eq!(broadcast.width, 1200);
+        assert_eq!(broadcast.height, 900);
+        assert_eq!(broadcast.fps, 25);
+        assert_eq!(broadcast.width * 3, broadcast.height * 4);
     }
 }

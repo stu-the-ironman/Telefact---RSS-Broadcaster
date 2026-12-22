@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/telefact-core"]
+members = [".", "crates/telefact-core", "crates/telefact-render"]
 resolver = "2"
 
 [package]

@@ -42,8 +42,13 @@ pub fn blank_row() -> Row {
     [Cell::blank(); GRID_COLS]
 }
 
-/// Place `text` (7-bit ASCII) into a row starting at `start`, preserving
-/// each target cell's background colour.
+/// Place `text` into a row starting at `start`, preserving each target cell's
+/// background colour.
+///
+/// `text` is expected to be G0-encoded Teletext text (one char per cell, codes
+/// `0x20-0x7F`). Prepare Unicode input with `charset::encode_text` or
+/// `text::sanitize_feed_text` first; this function writes raw G0 codes and
+/// does not re-encode.
 pub fn put_run(row: &mut Row, start: usize, text: &str, fg: TeletextColor) {
     for (i, byte) in text.bytes().enumerate() {
         let col = start + i;

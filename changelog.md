@@ -2,6 +2,29 @@
 
 ---
 
+## [0.3.0] - 2026-12-22 (slice 2: text pipeline, timing/cache, CPU renderer)
+### Added
+- `charset` module: `NationalOption` (Primary and English UK subsets), G0 Unicode mapping via `latin_g0_char`, reverse lookup and `encode_text` transliteration for arbitrary Unicode/RSS text.
+- `text` module: HTML entity decoding, tag stripping, whitespace collapsing and `sanitize_feed_text` (one G0 cell per character).
+- `cache` module (`rss` feature): timestamped `FeedCache` entries (`fetched_at`, `attempted_at`, `last_error`), last-good retention on failed refreshes, explicit-`now` refresh-due checks, `due_sections_for_refresh`, and atomic JSON persistence.
+- `timing` module: drift-free rational frame math (`nanos_to_frames`, `frames_to_nanos`), `FrameClock`, frame-accurate carousel `build_slot_timeline` / `slot_at_frame` / `slot_at_time`, and `format_timestamp_utc`.
+- `RotationEngine::set_slot` / `current_index` for explicit slot jumps.
+- New `crates/telefact-render` crate: pure-CPU 40x25 grid to RGBA frame renderer.
+  - Embedded `Modeseven.ttf`, default 1200x900 (exact 4:3, 30x36 px cells) at 25 fps, configurable cell/frame size and fps.
+  - Double-height glyphs stretched over the following row (which is ignored in those columns), 2x3 contiguous/separated mosaics, flash phase, conceal reveal option.
+  - Built-in pixel fallbacks for UK glyphs missing from Modeseven (arrows, en dash, double vertical bar, filled square).
+  - Optional `PostProcess` pipeline hook for future effects; no effects attached by default.
+
+### Changed
+- RSS parser now handles CDATA sections, preserves unknown HTML entities for sanitisation, and stores sanitised G0 text for titles, descriptions, links and feed titles.
+- `wrap_text` measures characters/cells rather than UTF-8 bytes and splits words longer than the line width.
+- RSS story pages leave rows 0-2 for the title panel so description text is no longer overwritten.
+- `BroadcastSettings` default geometry is now 1200x900 at 25 fps.
+- `ConfigSettings::save_to` now has an explicit overwrite test.
+- Workspace members now include `crates/telefact-render`.
+
+---
+
 ## [0.3.0] - 2026-12-22 (slice 1: core workspace)
 ### Added
 - Cargo workspace root retaining the legacy `telefact` egui package, with a new UI-independent `crates/telefact-core` crate.

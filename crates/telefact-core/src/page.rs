@@ -9,6 +9,8 @@ pub const fn is_valid_page_number(page: u16) -> bool {
     page >= MIN_PAGE_NUMBER && page <= MAX_PAGE_NUMBER
 }
 
+/// A line of page content. `text` holds G0-encoded Teletext cells (see
+/// `charset::encode_text`); each ASCII character maps to one 40-column cell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContentLine {
     pub text: String,
@@ -166,28 +168,55 @@ impl TeletextPage {
     }
 }
 
+/// Wrap text into lines of at most `max_line_length` Teletext cells.
+///
+/// The measurement is per character (one G0 code == one cell), not per UTF-8
+/// byte. Words longer than the line width are split across lines. Every
+/// returned line is padded with spaces to `max_line_length` cells. The input
+/// is expected to be G0-encoded teletext text (see `charset::encode_text` /
+/// `text::sanitize_feed_text`).
 pub fn wrap_text(text: &str, max_line_length: usize) -> Vec<String> {
+    if max_line_length == 0 {
+        return Vec::new();
+    }
+
+    fn flush(lines: &mut Vec<String>, current: &mut Vec<char>, width: usize) {
+        if current.is_empty() {
+            return;
+        }
+        let mut line: String = current.iter().collect();
+        if current.len() < width {
+            line.extend(std::iter::repeat_n(' ', width - current.len()));
+        }
+        lines.push(line);
+        current.clear();
+    }
+
     let mut lines = Vec::new();
-    let mut current_line = String::new();
+    let mut current: Vec<char> = Vec::with_capacity(max_line_length);
 
     for word in text.split_whitespace() {
-        if current_line.is_empty() {
-            current_line = word.to_owned();
-        } else if current_line.len() + 1 + word.len() <= max_line_length {
-            current_line.push(' ');
-            current_line.push_str(word);
-        } else {
-            let padded = format!("{:<width$}", current_line, width = max_line_length);
-            lines.push(padded);
-            current_line = word.to_owned();
+        let word: Vec<char> = word.chars().collect();
+        if !current.is_empty() && current.len() + 1 + word.len() > max_line_length {
+            flush(&mut lines, &mut current, max_line_length);
+        }
+
+        let mut idx = 0;
+        while idx < word.len() {
+            if !current.is_empty() {
+                current.push(' ');
+            }
+            let space = max_line_length - current.len();
+            let take = space.min(word.len() - idx);
+            current.extend_from_slice(&word[idx..idx + take]);
+            idx += take;
+            if current.len() == max_line_length && idx < word.len() {
+                flush(&mut lines, &mut current, max_line_length);
+            }
         }
     }
 
-    if !current_line.is_empty() {
-        let padded = format!("{:<width$}", current_line, width = max_line_length);
-        lines.push(padded);
-    }
-
+    flush(&mut lines, &mut current, max_line_length);
     lines
 }
 
@@ -231,6 +260,31 @@ mod tests {
         let lines = wrap_text("Hi", 10);
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0], "Hi        ");
+    }
+
+    #[test]
+    fn wrap_text_splits_words_longer_than_width() {
+        let lines = wrap_text("abcdefghijklmnopqrstuvwxyz", 10);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0], "abcdefghij");
+        assert_eq!(lines[1], "klmnopqrst");
+        assert_eq!(lines[2], "uvwxyz    ");
+    }
+
+    #[test]
+    fn wrap_text_counts_cells_per_character() {
+        // G0-encoded text is ASCII, but the wrapper must still be
+        // character-based for safety with any presentation text.
+        let lines = wrap_text("café au lait", 6);
+        assert!(lines.iter().all(|line| line.chars().count() == 6));
+        assert_eq!(lines[0], "café  ");
+        assert_eq!(lines[1], "au    ");
+        assert_eq!(lines[2], "lait  ");
+    }
+
+    #[test]
+    fn wrap_text_zero_width_is_empty() {
+        assert!(wrap_text("anything", 0).is_empty());
     }
 
     #[test]

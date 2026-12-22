@@ -10,6 +10,8 @@ const HEADLINE_WIDTH: usize = 33;
 const FIRST_PAGE_ENTRIES: usize = 16;
 const NEXT_PAGE_ENTRIES: usize = 17;
 
+/// One index entry. `headline` and `label` are expected to be G0-encoded
+/// Teletext text (as produced by `parse_rss` / `sanitize_feed_text`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexSection {
     pub label: String,

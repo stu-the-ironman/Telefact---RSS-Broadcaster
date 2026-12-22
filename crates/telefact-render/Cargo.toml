@@ -1,0 +1,11 @@
+[package]
+name = "telefact-render"
+version = "0.3.0"
+edition = "2021"
+description = "Pure-CPU Teletext frame renderer for Telefact"
+license = "MIT"
+
+[dependencies]
+telefact-core = { path = "../telefact-core", default-features = false }
+fontdue = "0.9"
+thiserror = "2"

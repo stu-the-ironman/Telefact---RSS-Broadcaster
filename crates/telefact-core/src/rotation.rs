@@ -90,6 +90,23 @@ impl RotationEngine {
         self.slots.get(self.cursor)
     }
 
+    pub fn current_index(&self) -> Option<usize> {
+        if self.slots.is_empty() {
+            None
+        } else {
+            Some(self.cursor)
+        }
+    }
+
+    /// Jump directly to a slot index, wrapping if `index >= len()`.
+    pub fn set_slot(&mut self, index: usize) -> Option<&RotationSlot> {
+        if self.slots.is_empty() {
+            return None;
+        }
+        self.cursor = index % self.slots.len();
+        self.current()
+    }
+
     pub fn advance(&mut self) -> Option<&RotationSlot> {
         if self.slots.is_empty() {
             return None;
@@ -205,5 +222,19 @@ mod tests {
         config.rotation.include_index = false;
         let engine = RotationEngine::new(&config);
         assert!(engine.is_empty());
+        assert_eq!(engine.current_index(), None);
+    }
+
+    #[test]
+    fn set_slot_jumps_and_wraps() {
+        let service = service_with_sections();
+        let mut engine = RotationEngine::new(service.config());
+        assert_eq!(engine.current_index(), Some(0));
+        assert_eq!(engine.set_slot(11).unwrap().page_number, 300);
+        assert_eq!(engine.current_index(), Some(11));
+        // len == 21, so index 21 wraps to slot 0 and index 22 to slot 1.
+        assert_eq!(engine.set_slot(21).unwrap().page_number, 100);
+        assert_eq!(engine.set_slot(22).unwrap().page_number, 200);
+        assert_eq!(engine.set_slot(0).unwrap().page_number, 100);
     }
 }
