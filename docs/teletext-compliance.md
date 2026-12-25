@@ -32,6 +32,30 @@ ETS 300 706.
 | Page numbering 100-899 | EN 300 706 Annex A / E.15 | Validated in `page` and `admin` |
 | CPU renderer | ETSI display conventions / Ceefax presentation | `telefact-render`: 40x25 active grid at 30x36 px cells (1200x900, exact 4:3) centred inside a one-cell black border on every side, giving a 42x27 cell / 1260x972 px default frame (`padding_cells = 1`, `0` restores edge-to-edge 1200x900); drawing is clipped to the active grid so the border stays black; embedded Modeseven font with pixel fallbacks for glyphs missing from the font; optional post-processing hook (no effects attached) |
 
+## Presentation reference (mid-1990s Ceefax)
+
+Screen formatting is a Telefact presentation choice, not part of the ETS 300 706
+bitstream. Recovered mid-1990s Ceefax pages show story screens built from plain
+text on black with coloured category/headline lines, rather than full-width red
+boxed headers. Reference samples consulted:
+
+- Ceefax page 131, 21 September 1994:
+  <https://computer-legacy.com/res/teletext/0038/BBC1-19940921/131.html>
+- Ceefax pages 101/102/131/134, 26 August 1995:
+  <https://al.zerostem.io/~al/teletext/bbc1/1995-08-26-0006.1/131.html>
+
+Telefact follows that clean approach:
+
+- Row 0 header: page number, service block, page indicator and UTC timestamp
+  (`DD Mon HH:MM`). The timestamp appears only in this row.
+- Rows 1-23 body: index template masthead/headlines as before; RSS story pages
+  use wrapped yellow title text on black, one blank separator row, cyan
+  description text, then an optional blank row and white link.
+- Row 24 status: green `TELEFACT` and page indicator blocks on the left;
+  columns 14-39 are left clear for status text.
+- `BoxPanel` remains available for genuinely boxed content but is not used for
+  story or sample-page headers.
+
 ## Deliberately deferred
 
 - ESC (1/B) switching between G0 sets per row and the other national option subsets beyond Primary/English.

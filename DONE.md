@@ -1,5 +1,30 @@
 # Done Log
 
+## 2026-12-25 - Slice 2 follow-up: clean Ceefax-style headers and status row
+
+### Completed
+- Replaced RSS story title `BoxPanel` headers with clean yellow Teletext text on black: the full title wraps at 38 cells onto as many rows as needed (no truncation), followed by one blank row, then the cyan description and the optional blank row plus white link.
+- Removed the red `BoxPanel` from `TeletextPage::default_sample`; the "Telefact RSS Reader" block is now plain yellow/white/cyan content. `BoxPanel` and its renderer remain available for genuinely boxed pages, covered by a direct test.
+- Made row 24 status-only: green `TELEFACT` and page indicator blocks stay on the left, while columns 14-39 remain blank black for status text. The timestamp remains only in row 0.
+- Updated `examples/preview.rs` so the story preview shows a wrapped two-line yellow headline and the new layout; regenerated and inspected all four 1260x972 preview PNGs.
+- Added mid-90s Ceefax presentation notes to `docs/teletext-compliance.md` and updated `changelog.md`.
+
+### Validation
+- `cargo fmt -p telefact-core -p telefact-render -- --check` - clean.
+- `cargo clippy -p telefact-core -p telefact-render --all-targets -- -D warnings` - clean.
+- `cargo check --workspace` - passed.
+- `cargo test -p telefact-core -p telefact-render` - 126 core + 25 render tests passed, 0 failed. New/updated tests cover wrapped title rows, blank separator, cyan description, black backgrounds/no header borders, explicit `BoxPanel` rendering, and the timestamp-free status row.
+- Regenerated preview frames at 1260x972 and inspected the PNGs visually: story and sample pages have no red header boxes, the title shows yellow on black with a blank separator, the header keeps the yellow timestamp, and row 24 shows only the green service/page blocks on black.
+
+### Intentionally excluded
+- Pre-existing uncommitted changes in `src/app.rs`, `src/main.rs`, `src/templates.rs` remain untouched and uncommitted.
+
+### Follow-ups
+- Slice 3: `telefact-broadcast` runtime (AdminService, refresh loop, cache persistence, rotation timeline, FFmpeg sidecar).
+- Slice 4: `telefact-tui` OpenTUI viewer/admin control room.
+
+---
+
 ## 2026-12-25 - Slice 2 follow-up: Ceefax black border
 
 ### Completed

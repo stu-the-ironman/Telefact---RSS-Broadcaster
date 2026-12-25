@@ -2,6 +2,22 @@
 
 ---
 
+## [0.3.0] - 2026-12-25 (slice 2 follow-up: clean Ceefax-style headers and status row)
+### Changed
+- RSS story headers are now clean, wrapped yellow Teletext text on black instead of full-width red `BoxPanel` borders; one blank row separates the headline from the cyan description (optional blank row plus white link unchanged). Long titles wrap at 38 cells instead of being truncated.
+- `TeletextPage::default_sample` no longer embeds a red `BoxPanel`: the "Telefact RSS Reader" section is plain yellow/white/cyan text. `BoxPanel` remains available and tested for explicitly boxed content.
+- Row 24 is status-only: green `TELEFACT` and page blocks on the left, trailing columns left clear for status text. The timestamp now appears only in the row 0 header.
+- `examples/preview.rs` story page now uses the same clean header layout and exercises a two-line wrapped headline; all preview frames regenerated at 1260x972.
+- Recorded the mid-90s Ceefax presentation reference in `docs/teletext-compliance.md`.
+
+### Validation
+- `cargo fmt -p telefact-core -p telefact-render -- --check` clean.
+- `cargo clippy -p telefact-core -p telefact-render --all-targets -- -D warnings` clean.
+- `cargo check --workspace` passed.
+- `cargo test -p telefact-core -p telefact-render` - 126 core + 25 render tests passed, 0 failed; preview frames regenerated at 1260x972 and visually checked (no red header borders, timestamp only in the top row, status row carries only the green service/page blocks).
+
+---
+
 ## [0.3.0] - 2026-12-25 (slice 2 follow-up: Ceefax black border)
 ### Added
 - `RenderConfig::padding_cells` (default `1`) plus `DEFAULT_PADDING_CELLS`, `from_cell_size_with_padding` and `from_frame_size_with_padding` for configurable whole-cell borders around the 40x25 Teletext grid.

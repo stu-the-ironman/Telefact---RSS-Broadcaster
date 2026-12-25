@@ -86,8 +86,8 @@ impl TeletextPage {
     /// Render the page body as exactly 23 rows of 40 cells.
     ///
     /// Pages authored with explicit `rows` (templates) are returned directly;
-    /// pages built from `content`/`panels` (RSS stories) are laid out using
-    /// the same rules the legacy renderer used.
+    /// pages built from `content`/`panels` are laid out using the same rules
+    /// the legacy renderer used.
     pub fn body_rows(&self) -> Vec<Row> {
         let mut grid: Vec<Row> = vec![blank_row(); PAGE_BODY_ROWS];
 
@@ -149,22 +149,13 @@ impl TeletextPage {
                 TeletextColor::Cyan,
             ),
             ContentLine::new("weather, sports results, and more.", TeletextColor::Cyan),
+            ContentLine::new("", TeletextColor::White),
+            ContentLine::new("Telefact RSS Reader", TeletextColor::Yellow),
+            ContentLine::new("Fetches live RSS feeds and", TeletextColor::White),
+            ContentLine::new("displays them as Teletext pages.", TeletextColor::Cyan),
         ];
 
-        let panels = vec![BoxPanel {
-            start_row: 13,
-            lines: vec![
-                ContentLine::new("Telefact RSS Reader", TeletextColor::Yellow),
-                ContentLine::new("Fetches live RSS feeds and", TeletextColor::White),
-                ContentLine::new("displays them as Teletext pages.", TeletextColor::Cyan),
-            ],
-            border_color: TeletextColor::Red,
-            fill_color: None,
-        }];
-
-        let mut page = Self::new(100, 1, "TELEFACT", "INFO", content);
-        page.panels = panels;
-        page
+        Self::new(100, 1, "TELEFACT", "INFO", content)
     }
 }
 
@@ -303,7 +294,13 @@ mod tests {
         assert_eq!(page.service_name, "TELEFACT");
         assert_eq!(page.section_label, "INFO");
         assert!(!page.content.is_empty());
-        assert!(!page.panels.is_empty());
+        assert!(page.panels.is_empty());
+        let reader_heading = page
+            .content
+            .iter()
+            .find(|line| line.text == "Telefact RSS Reader")
+            .expect("sample mentions the RSS reader");
+        assert_eq!(reader_heading.fg, TeletextColor::Yellow);
     }
 
     #[test]
@@ -332,15 +329,55 @@ mod tests {
     }
 
     #[test]
-    fn body_rows_renders_content_and_panel() {
+    fn body_rows_render_clean_sample_text_headers() {
         let page = TeletextPage::default_sample();
         let rows = page.body_rows();
         let row0: String = rows[0].iter().map(|c| c.glyph as char).collect();
         assert!(row0.starts_with("TELEFACT"));
-        let panel_title: String = rows[14].iter().map(|c| c.glyph as char).collect();
-        assert!(panel_title.contains("Telefact RSS Reader"));
-        assert_eq!(rows[13][0].bg, TeletextColor::Red);
-        assert_eq!(rows[14][0].bg, TeletextColor::Red);
+        let heading_row = rows
+            .iter()
+            .position(|row| {
+                let text: String = row.iter().map(|c| c.glyph as char).collect();
+                text.contains("Telefact RSS Reader")
+            })
+            .expect("sample has an RSS reader heading");
+        let heading_text: String = rows[heading_row].iter().map(|c| c.glyph as char).collect();
+        assert!(heading_text.starts_with("Telefact RSS Reader"));
+        assert_eq!(rows[heading_row][0].fg, TeletextColor::Yellow);
+        for row in &rows {
+            assert!(
+                row.iter().all(|cell| cell.bg == TeletextColor::Black),
+                "sample headers must not paint box borders"
+            );
+        }
+    }
+
+    #[test]
+    fn body_rows_renders_explicit_box_panel() {
+        let mut page = TeletextPage::new(
+            101,
+            1,
+            "TELEFACT",
+            "TEST",
+            vec![ContentLine::new("Intro", TeletextColor::White)],
+        );
+        page.panels = vec![BoxPanel {
+            start_row: 2,
+            lines: vec![
+                ContentLine::new("Boxed heading", TeletextColor::Yellow),
+                ContentLine::new("Boxed body", TeletextColor::White),
+            ],
+            border_color: TeletextColor::Red,
+            fill_color: Some(TeletextColor::Blue),
+        }];
+
+        let rows = page.body_rows();
+        assert!(rows[2].iter().all(|cell| cell.bg == TeletextColor::Red));
+        assert_eq!(rows[3][0].bg, TeletextColor::Red);
+        assert_eq!(rows[3][1].bg, TeletextColor::Blue);
+        assert_eq!(rows[3][1].fg, TeletextColor::Yellow);
+        assert_eq!(rows[3][GRID_COLS - 1].bg, TeletextColor::Red);
+        assert!(rows[5].iter().all(|cell| cell.bg == TeletextColor::Red));
     }
 
     #[test]

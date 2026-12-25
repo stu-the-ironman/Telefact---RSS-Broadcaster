@@ -1,6 +1,6 @@
 use crate::charset::NationalOption;
 use crate::color::TeletextColor;
-use crate::page::{wrap_text, BoxPanel, ContentLine, TeletextPage};
+use crate::page::{wrap_text, ContentLine, TeletextPage};
 use crate::text::sanitize_feed_text;
 use quick_xml::events::Event;
 use serde::{Deserialize, Serialize};
@@ -184,13 +184,16 @@ pub fn feed_to_pages_limited(
         let page_num = start_page.saturating_add(i as u16);
         let sub = 1u8;
 
-        // The title panel occupies body rows 0-2 (top border, title, bottom
-        // border), so the story description begins on row 3.
-        let mut content: Vec<ContentLine> = vec![
-            ContentLine::new("", TeletextColor::White),
-            ContentLine::new("", TeletextColor::White),
-            ContentLine::new("", TeletextColor::White),
-        ];
+        // Mid-90s Ceefax story pages lead with a clean text headline on black
+        // rather than a framed box: wrapped yellow title rows, one blank
+        // separator row, then the cyan description (and optional white link).
+        let title_lines = wrap_text(&item.title, max_line_len);
+        let mut content: Vec<ContentLine> = Vec::new();
+        for line in &title_lines {
+            content.push(ContentLine::new(line, TeletextColor::Yellow));
+        }
+        content.push(ContentLine::new("", TeletextColor::White));
+
         let desc_lines = wrap_text(&item.description, max_line_len);
         for line in &desc_lines {
             content.push(ContentLine::new(line, TeletextColor::Cyan));
@@ -205,17 +208,13 @@ pub fn feed_to_pages_limited(
             }
         }
 
-        let panel_title: String = item.title.chars().take(max_line_len).collect();
-        let panels = vec![BoxPanel {
-            start_row: 0,
-            lines: vec![ContentLine::new(&panel_title, TeletextColor::Yellow)],
-            border_color: TeletextColor::Red,
-            fill_color: None,
-        }];
-
-        let mut page = TeletextPage::new(page_num, sub, &feed.title, "RSS", content);
-        page.panels = panels;
-        pages.push(page);
+        pages.push(TeletextPage::new(
+            page_num,
+            sub,
+            &feed.title,
+            "RSS",
+            content,
+        ));
     }
 
     pages
@@ -354,13 +353,60 @@ mod tests {
         </item></channel></rss>"#;
         let feed = parse_rss(xml).unwrap();
         let pages = feed_to_pages(&feed, 200);
+        assert!(pages[0].panels.is_empty());
         let rows = pages[0].body_rows();
-        let text: String = rows
+
+        let title: String = rows[0].iter().map(|cell| cell.glyph as char).collect();
+        assert!(title.starts_with("Headline"));
+        assert_eq!(rows[0][0].fg, TeletextColor::Yellow);
+        assert!(rows[1].iter().all(|cell| cell.glyph == b' '));
+
+        let body: String = rows[2].iter().map(|cell| cell.glyph as char).collect();
+        assert!(body.starts_with("Body"));
+        assert_eq!(rows[2][0].fg, TeletextColor::Cyan);
+        assert!(rows
             .iter()
-            .flat_map(|row| row.iter().map(|cell| cell.glyph as char))
+            .all(|row| row.iter().all(|cell| cell.bg == TeletextColor::Black)));
+    }
+
+    #[test]
+    fn feed_pages_wrap_long_titles_without_box_borders() {
+        let long_title = "Telefact wraps long headlines across rows instead of cutting them off";
+        let feed = RssFeed {
+            title: "Feed".to_owned(),
+            items: vec![RssItem {
+                title: long_title.to_owned(),
+                description: "Body text".to_owned(),
+                link: String::new(),
+            }],
+        };
+        let pages = feed_to_pages(&feed, 200);
+        let rows = pages[0].body_rows();
+        let title_lines = wrap_text(long_title, 38);
+        assert_eq!(title_lines.len(), 2);
+
+        for (i, expected) in title_lines.iter().enumerate() {
+            let row_text: String = rows[i].iter().map(|cell| cell.glyph as char).collect();
+            assert_eq!(&row_text[..38], expected.as_str());
+            assert!(rows[i][..38]
+                .iter()
+                .all(|cell| cell.fg == TeletextColor::Yellow));
+        }
+
+        let separator = title_lines.len();
+        assert!(rows[separator].iter().all(|cell| cell.glyph == b' '));
+
+        let desc_row = separator + 1;
+        let desc_text: String = rows[desc_row]
+            .iter()
+            .map(|cell| cell.glyph as char)
             .collect();
-        assert!(text.contains("Headline"));
-        assert!(text.contains("Body"));
-        assert!(!text.contains('<'));
+        assert!(desc_text.starts_with("Body text"));
+        assert!(rows[desc_row][..9]
+            .iter()
+            .all(|cell| cell.fg == TeletextColor::Cyan));
+        assert!(rows
+            .iter()
+            .all(|row| row.iter().all(|cell| cell.bg == TeletextColor::Black)));
     }
 }

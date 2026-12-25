@@ -12,7 +12,7 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use telefact_core::templates::{build_index, IndexSection};
 use telefact_core::{
-    blank_row, encode_text, parse_tti_line, wrap_text, BoxPanel, ContentLine, NationalOption, Row,
+    blank_row, encode_text, parse_tti_line, wrap_text, ContentLine, NationalOption, Row,
     TeletextColor, TeletextPage,
 };
 use telefact_render::{Frame, RenderConfig, Renderer};
@@ -65,18 +65,19 @@ fn index_page() -> TeletextPage {
 
 fn story_page() -> TeletextPage {
     let title = encode_text(
-        "Telefact renders first Teletext frames",
+        "Telefact renders its first spec-aligned Teletext frames",
         NationalOption::English,
     );
     let body = encode_text(
         "The native Rust core now produces clean Teletext pages through telefact-render, using the classic eight-colour palette and the Modeseven font. Cost: £5 — ½ price.",
         NationalOption::English,
     );
-    let mut content = vec![
-        ContentLine::new("", TeletextColor::White),
-        ContentLine::new("", TeletextColor::White),
-        ContentLine::new("", TeletextColor::White),
-    ];
+
+    let mut content = Vec::new();
+    for line in wrap_text(&title, 38) {
+        content.push(ContentLine::new(&line, TeletextColor::Yellow));
+    }
+    content.push(ContentLine::new("", TeletextColor::White));
     for line in wrap_text(&body, 38) {
         content.push(ContentLine::new(&line, TeletextColor::Cyan));
     }
@@ -91,17 +92,7 @@ fn story_page() -> TeletextPage {
         content.push(ContentLine::new(&line, TeletextColor::White));
     }
 
-    let mut page = TeletextPage::new(200, 1, "TELEFACT", "NEWS", content);
-    page.panels = vec![BoxPanel {
-        start_row: 0,
-        lines: vec![ContentLine::new(
-            &title.chars().take(38).collect::<String>(),
-            TeletextColor::Yellow,
-        )],
-        border_color: TeletextColor::Red,
-        fill_color: None,
-    }];
-    page
+    TeletextPage::new(200, 1, "TELEFACT", "NEWS", content)
 }
 
 fn glyph_page() -> TeletextPage {
