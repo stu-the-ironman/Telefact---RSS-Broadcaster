@@ -30,7 +30,7 @@ ETS 300 706.
 | G0 character set and English national option subset | EN 300 706 clause 15.6.2, tables 35/36 | `charset` maps G0 codes to Unicode (`latin_g0_char`) and encodes/transliterates Unicode text into 7-bit G0 (`encode_text`); Primary and English subsets implemented |
 | Feed text sanitisation | practical extension | `text` decodes HTML entities, strips tags, collapses whitespace and encodes to G0; RSS parser handles CDATA and sanitises all text fields |
 | Page numbering 100-899 | EN 300 706 Annex A / E.15 | Validated in `page` and `admin` |
-| CPU renderer | ETSI display conventions | `telefact-render`: 40x25 grid, 1200x900 (30x36 px cells, exact 4:3) default, embedded Modeseven font with pixel fallbacks for glyphs missing from the font, optional post-processing hook (no effects attached) |
+| CPU renderer | ETSI display conventions / Ceefax presentation | `telefact-render`: 40x25 active grid at 30x36 px cells (1200x900, exact 4:3) centred inside a one-cell black border on every side, giving a 42x27 cell / 1260x972 px default frame (`padding_cells = 1`, `0` restores edge-to-edge 1200x900); drawing is clipped to the active grid so the border stays black; embedded Modeseven font with pixel fallbacks for glyphs missing from the font; optional post-processing hook (no effects attached) |
 
 ## Deliberately deferred
 

@@ -86,8 +86,9 @@ impl Default for RotationSettings {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct BroadcastSettings {
-    /// Output frame width in pixels. Default 1200x900 is exact 4:3 for the
-    /// 40x25 Telefact grid at 30x36 px cells.
+    /// Output frame width in pixels, including the default one-cell black
+    /// border. Default 1260x972 is 42x27 cells at 30x36 px: the active 40x25
+    /// Telefact grid (1200x900, exact 4:3) inside a one-cell black border.
     pub width: u32,
     pub height: u32,
     pub fps: u32,
@@ -108,8 +109,8 @@ pub struct BroadcastSettings {
 impl Default for BroadcastSettings {
     fn default() -> Self {
         Self {
-            width: 1200,
-            height: 900,
+            width: 1260,
+            height: 972,
             fps: 25,
             music_dir: "Assets/Music".to_owned(),
             shuffle_music: true,
@@ -457,11 +458,12 @@ mod tests {
     }
 
     #[test]
-    fn default_broadcast_geometry_is_exact_4_3() {
+    fn default_broadcast_geometry_includes_one_cell_border() {
         let broadcast = BroadcastSettings::default();
-        assert_eq!(broadcast.width, 1200);
-        assert_eq!(broadcast.height, 900);
+        assert_eq!(broadcast.width, 1260);
+        assert_eq!(broadcast.height, 972);
         assert_eq!(broadcast.fps, 25);
-        assert_eq!(broadcast.width * 3, broadcast.height * 4);
+        // Active 40x25 grid at 30x36 px remains exact 4:3 inside the border.
+        assert_eq!((1260 - 2 * 30) * 3, (972 - 2 * 36) * 4);
     }
 }

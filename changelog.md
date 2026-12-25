@@ -2,6 +2,24 @@
 
 ---
 
+## [0.3.0] - 2026-12-25 (slice 2 follow-up: Ceefax black border)
+### Added
+- `RenderConfig::padding_cells` (default `1`) plus `DEFAULT_PADDING_CELLS`, `from_cell_size_with_padding` and `from_frame_size_with_padding` for configurable whole-cell borders around the 40x25 Teletext grid.
+- `RenderConfig::content_width`, `content_height`, `content_origin` and frame-size constructors now account for padding.
+
+### Changed
+- Default rendered frame is now 42x27 cells = 1260x972 px at 25 fps: the active 40x25 grid at 30x36 px cells (1200x900, exact 4:3) sits inside a one-cell black border on every side, following Ceefax's thin blank frame. Set `padding_cells = 0` for the previous edge-to-edge 1200x900 output.
+- Glyph, mosaic and cell-background drawing is clipped to the active grid so double-height cells on the last row cannot spill into the border; post-processors still receive the whole padded frame.
+- `BroadcastSettings` default output geometry is now 1260x972 at 25 fps to match rendered frames.
+- `examples/preview.rs` PPM output is now 1260x972 per page by default.
+
+### Validation
+- `cargo fmt -p telefact-core -p telefact-render -- --check` clean.
+- `cargo clippy -p telefact-core -p telefact-render --all-targets -- -D warnings` clean.
+- `cargo test -p telefact-core -p telefact-render` - 124 core + 25 render tests passed, 0 failed; preview frames regenerated at 1260x972 and visually checked (one-cell black border on all sides, active content unchanged).
+
+---
+
 ## [0.3.0] - 2026-12-22 (slice 2: text pipeline, timing/cache, CPU renderer)
 ### Added
 - `charset` module: `NationalOption` (Primary and English UK subsets), G0 Unicode mapping via `latin_g0_char`, reverse lookup and `encode_text` transliteration for arbitrary Unicode/RSS text.

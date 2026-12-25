@@ -19,7 +19,7 @@ const GLYPH_THRESHOLD: u8 = 128;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum RenderError {
-    #[error("frame dimensions must be divisible by the {GRID_COLS}x{SCREEN_ROWS} Teletext grid, got {width}x{height}")]
+    #[error("frame dimensions must be exact multiples of the padded {GRID_COLS}x{SCREEN_ROWS} Teletext grid, got {width}x{height}")]
     InvalidDimensions { width: u32, height: u32 },
     #[error("cell size must be non-zero")]
     ZeroCellSize,
@@ -28,6 +28,10 @@ pub enum RenderError {
     #[error("failed to load font: {0}")]
     Font(String),
 }
+
+/// Default black border around the Teletext grid: one cell on every side,
+/// matching the thin frame around Ceefax pages.
+pub const DEFAULT_PADDING_CELLS: u32 = 1;
 
 /// Renderer geometry and behaviour.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,11 +45,16 @@ pub struct RenderConfig {
     /// Gap (in pixels) left between blocks in separated mosaic mode.
     /// `None` selects a gap of ~5% of the smaller cell dimension (min 1 px).
     pub separated_gap: Option<u32>,
+    /// Black border around the 40x25 output grid, measured in whole cells on
+    /// every side. Default `1` produces a 42x27 cell frame (1260x972 px at
+    /// 30x36 px cells); `0` restores edge-to-edge output (1200x900 px).
+    pub padding_cells: u32,
 }
 
 impl Default for RenderConfig {
-    /// Canonical broadcast geometry: 40x25 cells of 30x36 px = 1200x900
-    /// (exact 4:3) at 25 fps.
+    /// Canonical broadcast geometry: 40x25 cells of 30x36 px (1200x900,
+    /// exact 4:3) centred inside a one-cell black border, giving 42x27 cells
+    /// = 1260x972 px at 25 fps.
     fn default() -> Self {
         Self {
             cell_width: 30,
@@ -54,16 +63,27 @@ impl Default for RenderConfig {
             national_option: NationalOption::English,
             reveal_conceal: false,
             separated_gap: None,
+            padding_cells: DEFAULT_PADDING_CELLS,
         }
     }
 }
 
 impl RenderConfig {
-    /// Build from cell dimensions.
+    /// Build from cell dimensions with the default one-cell black border.
     pub fn from_cell_size(
         cell_width: u32,
         cell_height: u32,
         fps: u32,
+    ) -> Result<Self, RenderError> {
+        Self::from_cell_size_with_padding(cell_width, cell_height, fps, DEFAULT_PADDING_CELLS)
+    }
+
+    /// Build from cell dimensions and an explicit border thickness in cells.
+    pub fn from_cell_size_with_padding(
+        cell_width: u32,
+        cell_height: u32,
+        fps: u32,
+        padding_cells: u32,
     ) -> Result<Self, RenderError> {
         if cell_width == 0 || cell_height == 0 {
             return Err(RenderError::ZeroCellSize);
@@ -75,20 +95,41 @@ impl RenderConfig {
             cell_width,
             cell_height,
             fps,
+            padding_cells,
             ..Self::default()
         })
     }
 
-    /// Build from a target frame size, requiring exact whole-cell multiples.
+    /// Build from a target output frame size (including the default one-cell
+    /// border on every side), requiring exact whole-cell multiples.
     pub fn from_frame_size(width: u32, height: u32, fps: u32) -> Result<Self, RenderError> {
+        Self::from_frame_size_with_padding(width, height, fps, DEFAULT_PADDING_CELLS)
+    }
+
+    /// Build from a total output frame size (including `padding_cells` on
+    /// every side), requiring exact whole-cell multiples.
+    pub fn from_frame_size_with_padding(
+        width: u32,
+        height: u32,
+        fps: u32,
+        padding_cells: u32,
+    ) -> Result<Self, RenderError> {
+        let total_cols = GRID_COLS as u32 + padding_cells.saturating_mul(2);
+        let total_rows = SCREEN_ROWS as u32 + padding_cells.saturating_mul(2);
         if width == 0
             || height == 0
-            || !width.is_multiple_of(GRID_COLS as u32)
-            || !height.is_multiple_of(SCREEN_ROWS as u32)
+            || !width.is_multiple_of(total_cols)
+            || !height.is_multiple_of(total_rows)
         {
             return Err(RenderError::InvalidDimensions { width, height });
         }
-        Self::from_cell_size(width / GRID_COLS as u32, height / SCREEN_ROWS as u32, fps)
+        let config = Self::from_cell_size_with_padding(
+            width / total_cols,
+            height / total_rows,
+            fps,
+            padding_cells,
+        )?;
+        Ok(config)
     }
 
     /// Build from broadcast settings in the shared Telefact config.
@@ -96,12 +137,32 @@ impl RenderConfig {
         Self::from_frame_size(settings.width, settings.height, settings.fps)
     }
 
-    pub fn frame_width(&self) -> u32 {
+    /// Width of the active 40x25 Teletext grid, excluding the black border.
+    pub fn content_width(&self) -> u32 {
         self.cell_width * GRID_COLS as u32
     }
 
-    pub fn frame_height(&self) -> u32 {
+    /// Height of the active 40x25 Teletext grid, excluding the black border.
+    pub fn content_height(&self) -> u32 {
         self.cell_height * SCREEN_ROWS as u32
+    }
+
+    /// Pixel offset `(x, y)` of the active grid inside the padded frame.
+    pub fn content_origin(&self) -> (u32, u32) {
+        (
+            self.padding_cells * self.cell_width,
+            self.padding_cells * self.cell_height,
+        )
+    }
+
+    /// Total frame width including the black border.
+    pub fn frame_width(&self) -> u32 {
+        self.cell_width * (GRID_COLS as u32 + self.padding_cells * 2)
+    }
+
+    /// Total frame height including the black border.
+    pub fn frame_height(&self) -> u32 {
+        self.cell_height * (SCREEN_ROWS as u32 + self.padding_cells * 2)
     }
 
     /// Frames per flash half-period (about 1 Hz blinking at the configured fps).
@@ -199,6 +260,9 @@ impl Renderer {
         );
         let cw = self.config.cell_width as i32;
         let ch = self.config.cell_height as i32;
+        let (origin_x, origin_y) = self.config.content_origin();
+        let origin_x = origin_x as i32;
+        let origin_y = origin_y as i32;
         let half_period = self.config.flash_half_period_frames();
         let flash_on = (frame_index / half_period).is_multiple_of(2);
         let reveal_conceal = self.config.reveal_conceal;
@@ -211,8 +275,8 @@ impl Renderer {
                     continue;
                 }
                 let cell = &row[col];
-                let x = col as i32 * cw;
-                let y = row_idx as i32 * ch;
+                let x = origin_x + col as i32 * cw;
+                let y = origin_y + row_idx as i32 * ch;
                 let double = cell.double_height;
                 if double {
                     covered_below[col] = true;
@@ -220,7 +284,7 @@ impl Renderer {
                 let cell_height = if double { ch * 2 } else { ch };
                 let bg = cell.bg.to_rgb();
                 let bg_rgba = [bg[0], bg[1], bg[2], 255];
-                frame.fill_rect(x, y, cw, cell_height, bg_rgba);
+                self.fill_content_rect(&mut frame, x, y, cw, cell_height, bg_rgba);
 
                 let flash_hidden = cell.flash && !flash_on;
                 let conceal_hidden = cell.conceal && !reveal_conceal;
@@ -250,6 +314,31 @@ impl Renderer {
             processor.process(&mut frame, &context);
         }
         frame
+    }
+
+    /// Fill a rectangle clipped to the active 40x25 Teletext grid so the
+    /// surrounding black border is never touched by glyph/mosaic overspill.
+    fn fill_content_rect(
+        &self,
+        frame: &mut Frame,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        rgba: [u8; 4],
+    ) {
+        let (origin_x, origin_y) = self.config.content_origin();
+        let clip_x0 = origin_x as i32;
+        let clip_y0 = origin_y as i32;
+        let clip_x1 = clip_x0 + self.config.content_width() as i32;
+        let clip_y1 = clip_y0 + self.config.content_height() as i32;
+        let x0 = x.max(clip_x0);
+        let y0 = y.max(clip_y0);
+        let x1 = x.saturating_add(width).min(clip_x1);
+        let y1 = y.saturating_add(height).min(clip_y1);
+        if x1 > x0 && y1 > y0 {
+            frame.fill_rect(x0, y0, x1 - x0, y1 - y0, rgba);
+        }
     }
 
     fn draw_mosaic(
@@ -287,7 +376,7 @@ impl Renderer {
             }
             let rx = x + col_starts[*bx] as i32 + gap;
             let ry = y + row_starts[*by] as i32 + gap;
-            frame.fill_rect(rx, ry, bw, bh, fg);
+            self.fill_content_rect(frame, rx, ry, bw, bh, fg);
         }
     }
 
@@ -322,7 +411,8 @@ impl Renderer {
                 while gx < row_pixels && data_row[gx] >= GLYPH_THRESHOLD {
                     gx += 1;
                 }
-                frame.fill_rect(
+                self.fill_content_rect(
+                    frame,
                     cell_x + bitmap.offset_x + run_start as i32,
                     ty,
                     (gx - run_start) as i32,
@@ -488,14 +578,33 @@ mod tests {
         RenderConfig::from_cell_size(8, 12, 25).unwrap()
     }
 
+    fn small_unpadded_config() -> RenderConfig {
+        RenderConfig::from_cell_size_with_padding(8, 12, 25, 0).unwrap()
+    }
+
     fn renderer() -> Renderer {
         Renderer::new(small_config()).unwrap()
     }
 
-    fn cell_at(frame: &Frame, cell_w: u32, cell_h: u32, col: u32, row: u32) -> [u8; 4] {
-        frame
-            .pixel(col * cell_w + 1, row * cell_h + 1)
-            .expect("pixel in bounds")
+    /// Read a pixel relative to the active grid's top-left corner.
+    fn content_pixel(frame: &Frame, config: &RenderConfig, x: u32, y: u32) -> Option<[u8; 4]> {
+        let (origin_x, origin_y) = config.content_origin();
+        frame.pixel(origin_x + x, origin_y + y)
+    }
+
+    /// Content-relative pixel in the default small (8x12) test geometry.
+    fn small_pixel(frame: &Frame, x: u32, y: u32) -> Option<[u8; 4]> {
+        content_pixel(frame, &small_config(), x, y)
+    }
+
+    fn cell_at(frame: &Frame, config: &RenderConfig, col: u32, row: u32) -> [u8; 4] {
+        content_pixel(
+            frame,
+            config,
+            col * config.cell_width + 1,
+            row * config.cell_height + 1,
+        )
+        .expect("pixel in bounds")
     }
 
     fn rows_with(cell: Cell, col: usize, row: usize) -> Vec<Row> {
@@ -505,18 +614,28 @@ mod tests {
     }
 
     #[test]
-    fn default_geometry_is_1200x900_at_30x36() {
+    fn default_geometry_is_padded_1260x972_at_30x36() {
         let config = RenderConfig::default();
         assert_eq!(config.cell_width, 30);
         assert_eq!(config.cell_height, 36);
-        assert_eq!(config.frame_width(), 1200);
-        assert_eq!(config.frame_height(), 900);
+        assert_eq!(config.padding_cells, 1);
+        assert_eq!(config.content_width(), 1200);
+        assert_eq!(config.content_height(), 900);
+        assert_eq!(config.content_origin(), (30, 36));
+        assert_eq!(config.frame_width(), 1260);
+        assert_eq!(config.frame_height(), 972);
         assert_eq!(config.fps, 25);
-        assert_eq!(config.frame_width() * 3, config.frame_height() * 4);
+        // The active 40x25 grid remains exact 4:3 inside the one-cell border.
+        assert_eq!(config.content_width() * 3, config.content_height() * 4);
 
-        let from_size = RenderConfig::from_frame_size(1200, 900, 25).unwrap();
-        assert_eq!(from_size.cell_width, 30);
-        assert_eq!(from_size.cell_height, 36);
+        let from_size = RenderConfig::from_frame_size(1260, 972, 25).unwrap();
+        assert_eq!(from_size, config);
+        let unpadded = RenderConfig::from_frame_size_with_padding(1200, 900, 25, 0).unwrap();
+        assert_eq!(unpadded.cell_width, 30);
+        assert_eq!(unpadded.cell_height, 36);
+        assert_eq!(unpadded.padding_cells, 0);
+        assert_eq!(unpadded.frame_width(), 1200);
+        assert_eq!(unpadded.frame_height(), 900);
     }
 
     #[test]
@@ -525,10 +644,20 @@ mod tests {
         let config = RenderConfig::from_broadcast_settings(&settings).unwrap();
         assert_eq!(config.cell_width, 30);
         assert_eq!(config.cell_height, 36);
+        assert_eq!(config.padding_cells, 1);
+        assert_eq!(config.frame_width(), 1260);
+        assert_eq!(config.frame_height(), 972);
         assert_eq!(
-            RenderConfig::from_frame_size(1199, 900, 25),
+            RenderConfig::from_frame_size(1259, 972, 25),
             Err(RenderError::InvalidDimensions {
-                width: 1199,
+                width: 1259,
+                height: 972
+            })
+        );
+        assert_eq!(
+            RenderConfig::from_frame_size(1200, 900, 25),
+            Err(RenderError::InvalidDimensions {
+                width: 1200,
                 height: 900
             })
         );
@@ -547,43 +676,131 @@ mod tests {
         let r = renderer();
         assert_eq!(r.post_processor_count(), 0);
         assert!(r.font_px() > 1.0);
-        // Default sample page renders at broadcast size without error.
+        // Default sample page renders at padded broadcast size without error.
         let big = Renderer::new(RenderConfig::default()).unwrap();
         let page = TeletextPage::default_sample();
         let frame = big.render_page(&page, "22 Dec 12:00", 0);
-        assert_eq!(frame.width(), 1200);
-        assert_eq!(frame.height(), 900);
+        assert_eq!(frame.width(), 1260);
+        assert_eq!(frame.height(), 972);
+    }
+
+    #[test]
+    fn default_frame_has_black_border_on_every_side() {
+        let config = small_config();
+        let frame_size = (
+            config.frame_width(),
+            config.frame_height(),
+            config.content_width(),
+            config.content_height(),
+            config.content_origin(),
+        );
+        assert_eq!(frame_size, (336, 324, 320, 300, (8, 12)));
+
+        // Paint every active cell blue so any border bleed or offset error is
+        // visible against the black canvas.
+        let mut rows = vec![blank_row(); SCREEN_ROWS];
+        for row in &mut rows {
+            for cell in row.iter_mut() {
+                cell.bg = TeletextColor::Blue;
+            }
+        }
+        let frame = Renderer::new(config.clone()).unwrap().render_rows(&rows, 0);
+        let (origin_x, origin_y) = config.content_origin();
+        let content_x1 = origin_x + config.content_width();
+        let content_y1 = origin_y + config.content_height();
+        let blue = rgba(TeletextColor::Blue);
+        let black = [0, 0, 0, 255];
+        for y in 0..frame.height() {
+            for x in 0..frame.width() {
+                let inside = x >= origin_x && x < content_x1 && y >= origin_y && y < content_y1;
+                assert_eq!(
+                    frame.pixel(x, y),
+                    Some(if inside { blue } else { black }),
+                    "unexpected colour at ({x},{y})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn zero_padding_renders_edge_to_edge() {
+        let config = small_unpadded_config();
+        assert_eq!(config.content_origin(), (0, 0));
+        assert_eq!(config.frame_width(), 320);
+        assert_eq!(config.frame_height(), 300);
+
+        let mut rows = vec![blank_row(); SCREEN_ROWS];
+        for row in &mut rows {
+            for cell in row.iter_mut() {
+                cell.bg = TeletextColor::Red;
+            }
+        }
+        let frame = Renderer::new(config).unwrap().render_rows(&rows, 0);
+        assert_eq!(frame.width(), 320);
+        assert_eq!(frame.height(), 300);
+        assert_eq!(frame.pixel(0, 0), Some([255, 0, 0, 255]));
+        assert_eq!(frame.pixel(319, 299), Some([255, 0, 0, 255]));
+    }
+
+    #[test]
+    fn content_is_clipped_so_double_height_cannot_reach_border() {
+        let config = small_config();
+        let (origin_x, origin_y) = config.content_origin();
+        let mut rows = vec![blank_row(); SCREEN_ROWS];
+        rows[SCREEN_ROWS - 1][0] = Cell {
+            glyph: 0x7f,
+            fg: TeletextColor::Red,
+            bg: TeletextColor::Black,
+            graphic: true,
+            double_height: true,
+            ..Cell::blank()
+        };
+        let frame = Renderer::new(config.clone()).unwrap().render_rows(&rows, 0);
+        let content_bottom = origin_y + config.content_height();
+        // Double-height row 24 tries to extend into the bottom border; clip it.
+        assert_eq!(
+            content_pixel(&frame, &config, 0, config.content_height() - 1),
+            Some([255, 0, 0, 255])
+        );
+        assert_eq!(frame.pixel(origin_x, content_bottom), Some([0, 0, 0, 255]));
+        assert_eq!(
+            frame.pixel(origin_x, config.frame_height() - 1),
+            Some([0, 0, 0, 255])
+        );
     }
 
     #[test]
     fn header_and_status_chrome_use_palette_colours() {
-        let r = Renderer::new(RenderConfig::from_cell_size(10, 12, 25).unwrap()).unwrap();
+        let config = RenderConfig::from_cell_size(10, 12, 25).unwrap();
+        let r = Renderer::new(config.clone()).unwrap();
         let page = TeletextPage::default_sample();
         let frame = r.render_page(&page, "22 Dec 12:00", 0);
         // Header row 0, column 7 is the red service block.
-        assert_eq!(cell_at(&frame, 10, 12, 8, 0), rgba(TeletextColor::Red));
+        assert_eq!(cell_at(&frame, &config, 8, 0), rgba(TeletextColor::Red));
         // Status row 24, column 0 is the green service block.
-        assert_eq!(cell_at(&frame, 10, 12, 0, 24), rgba(TeletextColor::Green));
+        assert_eq!(cell_at(&frame, &config, 0, 24), rgba(TeletextColor::Green));
     }
 
     #[test]
     fn background_fills_cell_and_placeholder_is_black() {
+        let config = small_config();
         let r = renderer();
         let frame = r.render_rows(&[blank_row()], 0);
-        assert_eq!(frame.pixel(0, 0), Some([0, 0, 0, 255]));
+        assert_eq!(small_pixel(&frame, 0, 0), Some([0, 0, 0, 255]));
 
         let mut rows = vec![blank_row(); SCREEN_ROWS];
         for cell in rows[2].iter_mut() {
             cell.bg = TeletextColor::Blue;
         }
         let frame = r.render_rows(&rows, 0);
-        assert_eq!(cell_at(&frame, 8, 12, 0, 2), rgba(TeletextColor::Blue));
-        assert_eq!(cell_at(&frame, 8, 12, 39, 2), rgba(TeletextColor::Blue));
-        assert_eq!(cell_at(&frame, 8, 12, 0, 1), [0, 0, 0, 255]);
+        assert_eq!(cell_at(&frame, &config, 0, 2), rgba(TeletextColor::Blue));
+        assert_eq!(cell_at(&frame, &config, 39, 2), rgba(TeletextColor::Blue));
+        assert_eq!(cell_at(&frame, &config, 0, 1), [0, 0, 0, 255]);
     }
 
     #[test]
     fn alpha_glyph_draws_foreground_pixels_inside_cell() {
+        let config = small_config();
         let r = renderer();
         let mut row = blank_row();
         put_run(&mut row, 0, "A", TeletextColor::Yellow);
@@ -596,7 +813,7 @@ mod tests {
         let mut bg_count = 0;
         for y in 0..12 {
             for x in 0..8 {
-                let px = frame.pixel(x, y).unwrap();
+                let px = content_pixel(&frame, &config, x, y).unwrap();
                 if px == fg {
                     fg_count += 1;
                 } else if px == bg {
@@ -612,6 +829,7 @@ mod tests {
 
     #[test]
     fn uk_national_glyphs_are_rendered() {
+        let config = small_config();
         let r = renderer();
         let mut row = blank_row();
         // 0x23 = £ in the English national option subset.
@@ -625,7 +843,7 @@ mod tests {
         let fg = rgba(TeletextColor::Yellow);
         let count = (0..12)
             .flat_map(|y| (0..8).map(move |x| (x, y)))
-            .filter(|&(x, y)| frame.pixel(x, y) == Some(fg))
+            .filter(|&(x, y)| content_pixel(&frame, &config, x, y) == Some(fg))
             .count();
         assert!(count > 0, "pound glyph must render visible pixels");
         // Every UK special has an atlas entry.
@@ -639,6 +857,7 @@ mod tests {
 
     #[test]
     fn contiguous_full_block_fills_entire_cell() {
+        let config = small_config();
         let r = renderer();
         let cell = Cell {
             glyph: 0x7f,
@@ -650,13 +869,14 @@ mod tests {
         let frame = r.render_rows(&rows_with(cell, 0, 0), 0);
         for y in 0..12 {
             for x in 0..8 {
-                assert_eq!(frame.pixel(x, y), Some([255, 0, 0, 255]));
+                assert_eq!(content_pixel(&frame, &config, x, y), Some([255, 0, 0, 255]));
             }
         }
     }
 
     #[test]
     fn partial_mosaic_maps_bits_to_six_blocks() {
+        let config = small_config();
         let r = renderer();
         // 0x21 => bit 0 only = top-left block.
         let cell = Cell {
@@ -667,14 +887,21 @@ mod tests {
             ..Cell::blank()
         };
         let frame = r.render_rows(&rows_with(cell, 0, 0), 0);
-        assert_eq!(frame.pixel(0, 0), Some([255, 255, 0, 255]));
-        assert_eq!(frame.pixel(3, 3), Some([255, 255, 0, 255]));
-        assert_eq!(frame.pixel(4, 0), Some([0, 0, 255, 255]));
-        assert_eq!(frame.pixel(0, 4), Some([0, 0, 255, 255]));
+        assert_eq!(
+            content_pixel(&frame, &config, 0, 0),
+            Some([255, 255, 0, 255])
+        );
+        assert_eq!(
+            content_pixel(&frame, &config, 3, 3),
+            Some([255, 255, 0, 255])
+        );
+        assert_eq!(content_pixel(&frame, &config, 4, 0), Some([0, 0, 255, 255]));
+        assert_eq!(content_pixel(&frame, &config, 0, 4), Some([0, 0, 255, 255]));
     }
 
     #[test]
     fn separated_mosaics_leave_a_background_gap() {
+        let config = small_config();
         let r = renderer();
         let contiguous = Cell {
             glyph: 0x3f,
@@ -690,15 +917,22 @@ mod tests {
         };
         let frame_c = r.render_rows(&rows_with(contiguous, 0, 0), 0);
         let frame_s = r.render_rows(&rows_with(separated, 0, 0), 0);
-        assert_eq!(frame_c.pixel(0, 0), Some([255, 0, 0, 255]));
-        assert_eq!(frame_s.pixel(0, 0), Some([0, 0, 0, 255]));
-        assert_eq!(frame_s.pixel(1, 1), Some([255, 0, 0, 255]));
+        assert_eq!(
+            content_pixel(&frame_c, &config, 0, 0),
+            Some([255, 0, 0, 255])
+        );
+        assert_eq!(content_pixel(&frame_s, &config, 0, 0), Some([0, 0, 0, 255]));
+        assert_eq!(
+            content_pixel(&frame_s, &config, 1, 1),
+            Some([255, 0, 0, 255])
+        );
         // Centre gap between block columns.
-        assert_eq!(frame_s.pixel(4, 0), Some([0, 0, 0, 255]));
+        assert_eq!(content_pixel(&frame_s, &config, 4, 0), Some([0, 0, 0, 255]));
     }
 
     #[test]
     fn double_height_stretches_over_following_row_and_ignores_it() {
+        let config = small_config();
         let r = renderer();
         let mut rows = vec![blank_row(); SCREEN_ROWS];
         rows[0][0] = Cell {
@@ -729,30 +963,53 @@ mod tests {
             ..Cell::blank()
         };
         let frame = r.render_rows(&rows, 0);
-        assert_eq!(frame.pixel(0, 0), Some([255, 0, 0, 255]));
-        assert_eq!(frame.pixel(0, 12), Some([255, 0, 0, 255]));
-        assert_eq!(frame.pixel(0, 23), Some([255, 0, 0, 255]));
-        assert_eq!(frame.pixel(8, 12), Some([0, 255, 0, 255]));
-        assert_eq!(frame.pixel(8, 13), Some([0, 255, 0, 255]));
-        assert_eq!(frame.pixel(16, 12), Some([0, 0, 255, 255]));
+        assert_eq!(content_pixel(&frame, &config, 0, 0), Some([255, 0, 0, 255]));
+        assert_eq!(
+            content_pixel(&frame, &config, 0, 12),
+            Some([255, 0, 0, 255])
+        );
+        assert_eq!(
+            content_pixel(&frame, &config, 0, 23),
+            Some([255, 0, 0, 255])
+        );
+        assert_eq!(
+            content_pixel(&frame, &config, 8, 12),
+            Some([0, 255, 0, 255])
+        );
+        assert_eq!(
+            content_pixel(&frame, &config, 8, 13),
+            Some([0, 255, 0, 255])
+        );
+        assert_eq!(
+            content_pixel(&frame, &config, 16, 12),
+            Some([0, 0, 255, 255])
+        );
     }
 
     #[test]
     fn parser_double_height_renders_stretched_to_next_row() {
+        let config = small_config();
         let r = renderer();
         let row = parse_wst_line(&[0x17, 0x0d, 0x7f]);
         let mut rows = vec![blank_row(); SCREEN_ROWS];
         rows[0] = row;
         let frame = r.render_rows(&rows, 0);
         // Cell 2 (col 2) has double height full mosaic.
-        assert_eq!(frame.pixel(2 * 8, 12), Some([255, 255, 255, 255]));
+        assert_eq!(
+            content_pixel(&frame, &config, 2 * 8, 12),
+            Some([255, 255, 255, 255])
+        );
         // Cell 2 in the next row is fully covered.
-        assert_eq!(frame.pixel(2 * 8 + 7, 23), Some([255, 255, 255, 255]));
+        assert_eq!(
+            content_pixel(&frame, &config, 2 * 8 + 7, 23),
+            Some([255, 255, 255, 255])
+        );
     }
 
     #[test]
     fn flash_cells_toggle_on_frame_clock() {
         let r = renderer();
+        let config = r.config().clone();
         let cell = Cell {
             glyph: 0x7f,
             fg: TeletextColor::Yellow,
@@ -764,21 +1021,22 @@ mod tests {
         let rows = rows_with(cell, 0, 0);
         let half = r.config().flash_half_period_frames();
         assert_eq!(
-            r.render_rows(&rows, 0).pixel(0, 0),
+            content_pixel(&r.render_rows(&rows, 0), &config, 0, 0),
             Some([255, 255, 0, 255])
         );
         assert_eq!(
-            r.render_rows(&rows, half).pixel(0, 0),
+            content_pixel(&r.render_rows(&rows, half), &config, 0, 0),
             Some([0, 0, 255, 255])
         );
         assert_eq!(
-            r.render_rows(&rows, half * 2).pixel(0, 0),
+            content_pixel(&r.render_rows(&rows, half * 2), &config, 0, 0),
             Some([255, 255, 0, 255])
         );
     }
 
     #[test]
     fn conceal_hides_text_until_revealed() {
+        let config = small_config();
         let mut row = blank_row();
         row[0] = Cell {
             glyph: b'A',
@@ -793,14 +1051,16 @@ mod tests {
         let bg = [0, 0, 255, 255];
         assert!((0..12)
             .flat_map(|y| (0..8).map(move |x| (x, y)))
-            .all(|(x, y)| hidden.pixel(x, y) == Some(bg)));
+            .all(|(x, y)| content_pixel(&hidden, &config, x, y) == Some(bg)));
 
-        let mut config = small_config();
-        config.reveal_conceal = true;
-        let revealed = Renderer::new(config).unwrap().render_rows(&rows, 0);
+        let mut revealed_config = config.clone();
+        revealed_config.reveal_conceal = true;
+        let revealed = Renderer::new(revealed_config.clone())
+            .unwrap()
+            .render_rows(&rows, 0);
         assert!((0..12)
             .flat_map(|y| (0..8).map(move |x| (x, y)))
-            .any(|(x, y)| revealed.pixel(x, y) == Some(fg)));
+            .any(|(x, y)| content_pixel(&revealed, &revealed_config, x, y) == Some(fg)));
     }
 
     struct RecordingPost {
@@ -824,8 +1084,12 @@ mod tests {
         }));
         assert_eq!(r.post_processor_count(), 1);
         let frame = r.render_rows(&[blank_row()], 42);
+        assert_eq!(frame.width(), 336);
+        assert_eq!(frame.height(), 324);
+        // Post-processors see the whole padded frame, including the border.
         assert_eq!(frame.pixel(0, 0), Some([1, 2, 3, 255]));
         assert_eq!(frame.pixel(1, 0), Some([0, 0, 0, 255]));
+        assert_eq!(frame.pixel(8, 12), Some([0, 0, 0, 255]));
     }
 
     #[test]
@@ -864,9 +1128,13 @@ mod tests {
             bg: TeletextColor::Black,
             ..Cell::blank()
         };
+        let config = small_config();
         let frame = r.render_rows(&rows_with(cell, 0, 0), 0);
         // 0x7F maps to U+25A0 in the English subset and draws via fallback.
-        assert_eq!(frame.pixel(4, 6), Some([255, 0, 255, 255]));
+        assert_eq!(
+            content_pixel(&frame, &config, 4, 6),
+            Some([255, 0, 255, 255])
+        );
     }
 
     #[test]

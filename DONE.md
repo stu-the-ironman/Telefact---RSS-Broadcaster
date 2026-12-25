@@ -1,5 +1,32 @@
 # Done Log
 
+## 2026-12-25 - Slice 2 follow-up: Ceefax black border
+
+### Completed
+- Added `RenderConfig::padding_cells` (default `1`; `0` restores edge-to-edge output) and exported `DEFAULT_PADDING_CELLS`.
+- Default frame geometry is now 1260x972 (42x27 cells at 30x36 px): the active 40x25 grid (1200x900, exact 4:3) centred inside a one-cell black border on every side. Chosen as the thin frame Teletext pages show around their content on Ceefax.
+- Added `from_cell_size_with_padding` / `from_frame_size_with_padding` and `content_width` / `content_height` / `content_origin`; padded-geometry validation rejects sizes that are not whole multiples of 42x27 cells.
+- Clipped cell backgrounds, glyphs and mosaics to the active grid so double-height content on the last row cannot paint into the border.
+- Updated `BroadcastSettings` default output geometry to 1260x972 at 25 fps.
+- Updated `docs/teletext-compliance.md` renderer baseline and regenerated the preview pages at 1260x972.
+
+### Validation
+- `cargo fmt -p telefact-core -p telefact-render -- --check` - clean.
+- `cargo clippy -p telefact-core -p telefact-render --all-targets -- -D warnings` - clean.
+- `cargo test -p telefact-core -p telefact-render` - 124 core + 25 render tests passed, 0 failed.
+- `cargo run -p telefact-render --example preview -- <dir>` produced index/story/sample/glyphs at 1260x972; converted PNGs inspected visually: black border is one cell on every side and active content is unchanged.
+- Encoding/glyph scan of changed files - clean.
+
+### Intentionally excluded
+- Pre-existing uncommitted changes in `src/app.rs`, `src/main.rs`, `src/templates.rs` remain untouched and uncommitted.
+
+### Follow-ups
+- Slice 3: `telefact-broadcast` runtime (AdminService, refresh loop, cache persistence, rotation timeline, FFmpeg sidecar).
+- Slice 4: `telefact-tui` OpenTUI viewer/admin control room.
+- Existing configs that explicitly pinned `broadcast.width = 1200` / `height = 900` will need updating to 1260x972 for the bordered default; the renderer can opt out with `padding_cells = 0` once the broadcast runtime wires `BroadcastSettings` into `RenderConfig`.
+
+---
+
 ## 2026-12-22 - Slice 2: text pipeline, timing/cache, `telefact-render`
 
 ### Completed
