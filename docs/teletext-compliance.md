@@ -46,13 +46,21 @@ boxed headers. Reference samples consulted:
 
 Telefact follows that clean approach:
 
-- Row 0 header: page number, service block, page indicator and UTC timestamp
-  (`DD Mon HH:MM`). The timestamp appears only in this row.
+- Row 0 header: page number, red service block, page indicator and UTC
+  timestamp (`DD Mon HH:MM`). The timestamp appears only in this row. The
+  service block always carries the `TELEFACT` service name (from
+  `telefact_core::page::SERVICE_NAME`), never the RSS feed's channel title, so
+  feed names such as "News Feed" cannot leak into or be truncated by the
+  shared chrome.
 - Rows 1-23 body: index template masthead/headlines as before; RSS story pages
   use wrapped yellow title text on black, one blank separator row, cyan
   description text, then an optional blank row and white link.
-- Row 24 status: green `TELEFACT` and page indicator blocks on the left;
-  columns 14-39 are left clear for status text.
+- Row 24 status: blank black by default. It optionally carries a single
+  transient `StatusLine` message (`chrome::compose_screen_with_status` /
+  `Renderer::render_page_with_status`) for feed/stream errors, alert
+  notifications, rolling notices, or occasional ownership lines such as
+  "Skyfeed and Telefact are products of Leak Technologies". It has no
+  timestamp and no permanent green service/page blocks.
 - `BoxPanel` remains available for genuinely boxed content but is not used for
   story or sample-page headers.
 

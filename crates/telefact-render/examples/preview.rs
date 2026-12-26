@@ -10,6 +10,7 @@ use std::env;
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
+use telefact_core::chrome::StatusLine;
 use telefact_core::templates::{build_index, IndexSection};
 use telefact_core::{
     blank_row, encode_text, parse_tti_line, wrap_text, ContentLine, NationalOption, Row,
@@ -40,6 +41,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         write_ppm(&path, &frame)?;
         println!("{} ({}x{})", path.display(), frame.width(), frame.height());
     }
+
+    // Example transient status-row message; normal pages leave row 24 blank.
+    let status = StatusLine::notice("Skyfeed and Telefact are products of Leak Technologies");
+    let status_frame = renderer.render_page_with_status(
+        &TeletextPage::default_sample(),
+        timestamp,
+        Some(&status),
+        0,
+    );
+    let status_path = out_dir.join("status.ppm");
+    write_ppm(&status_path, &status_frame)?;
+    println!(
+        "{} ({}x{})",
+        status_path.display(),
+        status_frame.width(),
+        status_frame.height()
+    );
     Ok(())
 }
 

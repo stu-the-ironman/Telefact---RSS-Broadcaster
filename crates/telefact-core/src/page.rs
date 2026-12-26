@@ -4,6 +4,9 @@ use crate::grid::{blank_row, fill_bg, put_run, Row, GRID_COLS, PAGE_BODY_ROWS};
 pub const MIN_PAGE_NUMBER: u16 = 100;
 pub const MAX_PAGE_NUMBER: u16 = 899;
 
+/// Service title shown in the shared chrome service block.
+pub const SERVICE_NAME: &str = "TELEFACT";
+
 /// Teletext page numbers live in the 100-899 range.
 pub const fn is_valid_page_number(page: u16) -> bool {
     page >= MIN_PAGE_NUMBER && page <= MAX_PAGE_NUMBER

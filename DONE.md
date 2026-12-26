@@ -1,5 +1,39 @@
 # Done Log
 
+## 2026-12-25 - Slice 3: broadcast runtime, service title and blank status row
+
+### Completed
+- Added `crates/telefact-broadcast` (library + headless `telefact-broadcast` binary) and workspace member:
+  - `BroadcastRuntime` around `AdminService`, timestamped `FeedCache` and frame-exact `RotationSchedule`; admin edits persist, reload the rotation preserving the current page, and prune removed feed URLs.
+  - Timestamp-driven feed refresh coordinator/worker with last-good retention, never-successful retry pacing, atomic cache persistence and a `FeedFetcher` seam.
+  - Page library: index, RSS story pages per slot from cache, placeholders for missing feeds/unfilled slots, standby page.
+  - Music playlist discovery/shuffle/concat files and `FfmpegSpec`/`FfmpegSupervisor` sidecar for file and/or RTMP output; credentials only from environment, redacted from logs/debug/errors, reconnect backoff with dropped frames while disconnected, 5 s shutdown timeout.
+  - Runner/CLI: frame loop joins the live schedule at the current frame; multiple targets supported.
+- Core/render: `SERVICE_NAME` constant; 10 s global RSS HTTP timeout (`fetch_feed_with_timeout`); optional `StatusLine` + `compose_screen_with_status` / `Renderer::render_page_with_status`.
+- Presentation correction: `feed_to_pages_limited` always uses `Telefact` as the service name so the red top block never shows/truncates an RSS feed title; row 24 is blank black by default, with the old green `TELEFACT`/page blocks removed and transient status messages available only when supplied.
+- FFmpeg hang fix: added `-shortest_buf_duration 0` before `-shortest` for playlist targets so looped audio + real-time rawvideo stdin cannot stall the frame writer.
+- Removed temporary runner trace logging; updated `docs/teletext-compliance.md`, `changelog.md`, preview frames.
+
+### Validation
+- `cargo fmt -p telefact-core -p telefact-render -p telefact-broadcast -- --check` - clean.
+- `cargo clippy -p telefact-core -p telefact-render -p telefact-broadcast --all-targets -- -D warnings` - clean.
+- `cargo check --workspace` - passed.
+- `cargo test -p telefact-core -p telefact-render -p telefact-broadcast` - 128 core + 26 render + 49 broadcast lib + 8 broadcast bin = 211 passed, 0 failed.
+- Release local smoke: 3 consecutive 50-frame records with the looped KPM track, all exit 0 in ~2.0-2.4 s; `ffprobe` shows H.264 1260x972 `yuv420p` 25 fps, 50 frames / 2.000 s video, AAC 48 kHz stereo 1.984 s.
+- Extracted encoded frames and regenerated previews inspected: red service block says `Telefact` (not `News Fee`), yellow story title on black, row 24 blank; `status.ppm` preview shows the optional transient status line.
+- Encoding/glyph scan of changed text files and `git diff --check` - clean.
+
+### Intentionally excluded
+- Pre-existing uncommitted changes in `src/app.rs`, `src/main.rs`, `src/templates.rs` remain untouched and uncommitted.
+- No `telefact-tui` crate yet; no live RTMP ingest or live network RSS fetch was exercised in this environment (timeout path covered by a local stalled TCP server test).
+
+### Follow-ups
+- Slice 4: `telefact-tui` OpenTUI interactive control room wired to `BroadcastRuntime`/`AdminService`, shared palette/chrome.
+- Remaining spec work: ESC/national option switching per row, double width/size (`0x0E`/`0x0F`), box clipping model, Level 1.5 X/26, G3 line drawing.
+- Replace the prototype KPM music before full broadcast (user confirmed prototype/testing only).
+
+---
+
 ## 2026-12-25 - Slice 2 follow-up: clean Ceefax-style headers and status row
 
 ### Completed

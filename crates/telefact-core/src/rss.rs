@@ -1,9 +1,14 @@
 use crate::charset::NationalOption;
 use crate::color::TeletextColor;
-use crate::page::{wrap_text, ContentLine, TeletextPage};
+use crate::page::{wrap_text, ContentLine, TeletextPage, SERVICE_NAME};
 use crate::text::sanitize_feed_text;
 use quick_xml::events::Event;
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+/// Default end-to-end timeout for one HTTP feed request (connect, headers and
+/// body) so a stalled server cannot block the refresh worker or shutdown.
+pub const FEED_FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RssItem {
@@ -19,7 +24,15 @@ pub struct RssFeed {
 }
 
 pub fn fetch_feed(url: &str) -> Result<RssFeed, String> {
+    fetch_feed_with_timeout(url, FEED_FETCH_TIMEOUT)
+}
+
+/// Fetch and parse an RSS feed with an explicit end-to-end timeout.
+pub fn fetch_feed_with_timeout(url: &str, timeout: Duration) -> Result<RssFeed, String> {
     let body: String = ureq::get(url)
+        .config()
+        .timeout_global(Some(timeout))
+        .build()
         .header("User-Agent", "Telefact/0.3")
         .call()
         .map_err(|e| format!("HTTP request failed: {e}"))?
@@ -175,7 +188,7 @@ pub fn feed_to_pages_limited(
 
     if feed.items.is_empty() || max_items == 0 {
         let content = vec![ContentLine::new("No items in feed", TeletextColor::Yellow)];
-        let page = TeletextPage::new(start_page, 1, &feed.title, "RSS", content);
+        let page = TeletextPage::new(start_page, 1, SERVICE_NAME, "RSS", content);
         pages.push(page);
         return pages;
     }
@@ -211,7 +224,7 @@ pub fn feed_to_pages_limited(
         pages.push(TeletextPage::new(
             page_num,
             sub,
-            &feed.title,
+            SERVICE_NAME,
             "RSS",
             content,
         ));
@@ -285,6 +298,9 @@ mod tests {
         assert_eq!(pages.len(), 2);
         assert_eq!(pages[0].page_number, 200);
         assert_eq!(pages[1].page_number, 201);
+        // Story pages always carry the Telefact service title, never the RSS
+        // feed's channel title (which would otherwise truncate in the header).
+        assert!(pages.iter().all(|page| page.service_name == SERVICE_NAME));
     }
 
     #[test]
@@ -304,6 +320,7 @@ mod tests {
         let pages = feed_to_pages(&feed, 300);
         assert_eq!(pages.len(), 1);
         assert_eq!(pages[0].page_number, 300);
+        assert_eq!(pages[0].service_name, SERVICE_NAME);
     }
 
     #[test]
@@ -408,5 +425,48 @@ mod tests {
         assert!(rows
             .iter()
             .all(|row| row.iter().all(|cell| cell.bg == TeletextColor::Black)));
+    }
+
+    #[test]
+    fn fetch_feed_times_out_when_server_never_responds() {
+        use std::io::Read;
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let server_stop = stop.clone();
+        let server = thread::spawn(move || {
+            let mut held = Vec::new();
+            loop {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let mut buf = [0u8; 512];
+                        let _ = stream.read(&mut buf);
+                        held.push(stream);
+                    }
+                    Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                        if server_stop.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+
+        let err = fetch_feed_with_timeout(
+            &format!("http://{addr}/feed.xml"),
+            Duration::from_millis(150),
+        )
+        .unwrap_err();
+        assert!(err.contains("HTTP request failed"), "{err}");
+        stop.store(true, Ordering::Relaxed);
+        server.join().unwrap();
     }
 }

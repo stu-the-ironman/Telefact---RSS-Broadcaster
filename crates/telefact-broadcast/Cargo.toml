@@ -1,0 +1,11 @@
+[package]
+name = "telefact-broadcast"
+version = "0.3.0"
+edition = "2021"
+description = "Feed refresh, frame-accurate rotation, and FFmpeg output runtime for Telefact"
+license = "MIT"
+
+[dependencies]
+telefact-core = { path = "../telefact-core" }
+telefact-render = { path = "../telefact-render" }
+thiserror = "2"

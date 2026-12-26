@@ -25,7 +25,7 @@ pub use grid::{
 };
 pub use page::{
     is_valid_page_number, wrap_text, BoxPanel, ContentLine, TeletextPage, MAX_PAGE_NUMBER,
-    MIN_PAGE_NUMBER,
+    MIN_PAGE_NUMBER, SERVICE_NAME,
 };
 pub use text::{
     clean_feed_text, collapse_whitespace, decode_html_entities, sanitize_feed_text, strip_html_tags,

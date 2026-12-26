@@ -3,7 +3,7 @@ use crate::post::{PostProcess, PostProcessContext};
 use fontdue::{Font, FontSettings};
 use std::collections::HashMap;
 use telefact_core::charset::{latin_g0_char, NationalOption};
-use telefact_core::chrome::{compose_screen, Screen};
+use telefact_core::chrome::{compose_screen_with_status, Screen, StatusLine};
 use telefact_core::config::BroadcastSettings;
 use telefact_core::grid::{mosaic_pattern, Cell, Row, GRID_COLS, SCREEN_ROWS};
 use telefact_core::page::TeletextPage;
@@ -245,9 +245,21 @@ impl Renderer {
         self.render_rows(screen.rows(), frame_index)
     }
 
-    /// Compose and render a page with its header/status chrome.
+    /// Compose and render a page with its header/status chrome (blank status
+    /// row).
     pub fn render_page(&self, page: &TeletextPage, timestamp: &str, frame_index: u64) -> Frame {
-        let screen = compose_screen(page, timestamp);
+        self.render_page_with_status(page, timestamp, None, frame_index)
+    }
+
+    /// Compose and render a page with an optional row-24 status message.
+    pub fn render_page_with_status(
+        &self,
+        page: &TeletextPage,
+        timestamp: &str,
+        status: Option<&StatusLine>,
+        frame_index: u64,
+    ) -> Frame {
+        let screen = compose_screen_with_status(page, timestamp, status);
         self.render_screen(&screen, frame_index)
     }
 
@@ -770,15 +782,52 @@ mod tests {
     }
 
     #[test]
-    fn header_and_status_chrome_use_palette_colours() {
+    fn header_and_blank_status_chrome_use_palette_colours() {
         let config = RenderConfig::from_cell_size(10, 12, 25).unwrap();
         let r = Renderer::new(config.clone()).unwrap();
         let page = TeletextPage::default_sample();
         let frame = r.render_page(&page, "22 Dec 12:00", 0);
         // Header row 0, column 7 is the red service block.
         assert_eq!(cell_at(&frame, &config, 8, 0), rgba(TeletextColor::Red));
-        // Status row 24, column 0 is the green service block.
-        assert_eq!(cell_at(&frame, &config, 0, 24), rgba(TeletextColor::Green));
+        // Row 24 is blank unless a transient status message is supplied.
+        assert_eq!(cell_at(&frame, &config, 0, 24), [0, 0, 0, 255]);
+        assert_eq!(cell_at(&frame, &config, 8, 24), [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn status_message_draws_on_row_24_without_a_service_bar() {
+        let config = RenderConfig::from_cell_size(10, 12, 25).unwrap();
+        let r = Renderer::new(config.clone()).unwrap();
+        let page = TeletextPage::default_sample();
+        let status = StatusLine::alert("Skyfeed and Telefact are products of Leak Technologies");
+        let frame = r.render_page_with_status(&page, "22 Dec 12:00", Some(&status), 0);
+        let (origin_x, origin_y) = config.content_origin();
+        let row_y = origin_y + 24 * config.cell_height;
+        let has_yellow_glyph = (0..config.cell_width).any(|x| {
+            (0..config.cell_height)
+                .any(|y| frame.pixel(origin_x + x, row_y + y) == Some(rgba(TeletextColor::Yellow)))
+        });
+        assert!(has_yellow_glyph, "status message should render yellow text");
+        let has_green_bar = (0..config.content_width()).any(|x| {
+            (0..config.cell_height)
+                .any(|y| frame.pixel(origin_x + x, row_y + y) == Some(rgba(TeletextColor::Green)))
+        });
+        assert!(
+            !has_green_bar,
+            "status row has no permanent green service bar"
+        );
+        let screen = compose_screen_with_status(
+            &page,
+            "22 Dec 12:00",
+            Some(&StatusLine::notice("Feed updated")),
+        );
+        let row_text: String = screen
+            .row(SCREEN_ROWS - 1)
+            .unwrap()
+            .iter()
+            .map(|cell| cell.glyph as char)
+            .collect();
+        assert!(row_text.starts_with("Feed updated"));
     }
 
     #[test]

@@ -2,6 +2,36 @@
 
 ---
 
+## [0.3.0] - 2026-12-25 (slice 3: broadcast runtime, service title and blank status row)
+### Added
+- `crates/telefact-broadcast` workspace member with library and headless `telefact-broadcast` binary:
+  - `BroadcastRuntime`: thread-safe runtime owning `AdminService`, timestamped `FeedCache` and `RotationSchedule`; live admin mutations persist atomically, rebuild the rotation while preserving the current page when it still exists, and prune removed feed URLs from the cache.
+  - Refresh worker and `RefreshCoordinator`: refresh due sections using explicit timestamps, keep last-good feeds on failure, pace retries for never-successful feeds, persist the cache atomically, and prune removed URLs; network sits behind the `FeedFetcher` trait (`HttpFeedFetcher`).
+  - `PageLibrary` / `build_page_library`: index page plus RSS story pages per rotation slot from cached feeds, placeholders for missing feeds/unfilled slots, and a standby page. Every real story page uses the shared `SERVICE_NAME`.
+  - `RotationSchedule`: exact frame-proportional rotation built from core `build_rotation` / `build_slot_timeline`; `reload` preserves the current page and elapsed dwell, or resets when the page is removed.
+  - `MusicPlaylist`: recursive audio discovery, optional deterministic shuffle, and concat playlist files.
+  - `FfmpegSpec` / `FfmpegSupervisor`: raw RGBA 1260x972 @ 25 fps sidecar, H.264 `yuv420p` with 2 s GOP, optional looped/shuffled music as AAC 48 kHz stereo; file and/or RTMP targets with one sidecar per target sharing the playlist. RTMP credentials come only from configured environment variables and are redacted from debug/log output and errors; reconnects use exponential backoff, frames are dropped while disconnected and output resumes on the live schedule; shutdown closes stdin, waits up to 5 s, then kills the encoder.
+  - `BroadcastRunner` and CLI (`--config`, `--cache`, `--record`, `--rtmp`, `--music-dir`, `--ffmpeg`, `--frames`): targets from flags or config/environment; the frame loop joins the live schedule at the current frame and runs the feed worker alongside rendering.
+- `telefact-core`: `SERVICE_NAME` (`TELEFACT`) constant exported from `page`/crate root; `fetch_feed_with_timeout` and `FEED_FETCH_TIMEOUT` (10 s global HTTP timeout) so stalled hosts cannot block the refresh worker or shutdown.
+- `telefact-core::chrome`: optional `StatusLine` (`notice`/`alert`/`error`) and `compose_screen_with_status`; `Renderer::render_page_with_status` in `telefact-render`.
+
+### Changed
+- RSS story pages (including the empty-feed page) now always carry the `Telefact` service name from `feed_to_pages_limited` instead of the RSS channel title; the red header block no longer shows/truncates names such as "News Fee".
+- Row 24 is blank on black by default; the permanent green `TELEFACT`/page-indicator blocks are removed. Timestamp remains only on row 0. Row 24 appears only when a transient `StatusLine` is supplied (errors, notices/alerts, rolling notices or occasional ownership lines).
+- `examples/preview.rs` story pages show the Telefact service title and exports an extra `status.ppm` demonstrating a transient row-24 status message.
+- FFmpeg playlist targets add `-shortest_buf_duration 0` before `-shortest`: FFmpeg's default shortest-stream buffering could stop draining the rawvideo pipe and block the frame writer when audio was looped; the looping audio input keeps `-re` pacing so it cannot decode ahead of the video pipe.
+
+### Validation
+- `cargo fmt -p telefact-core -p telefact-render -p telefact-broadcast -- --check` - clean.
+- `cargo clippy -p telefact-core -p telefact-render -p telefact-broadcast --all-targets -- -D warnings` - clean.
+- `cargo check --workspace` - passed.
+- `cargo test -p telefact-core -p telefact-render -p telefact-broadcast` - 128 core + 26 render + 49 broadcast library + 8 broadcast binary tests passed, 0 failed.
+- Release local smoke: 3 consecutive `telefact-broadcast --frames 50 --record ...` runs exited 0 with looped KPM music; each MP4 verified with `ffprobe` as H.264 1260x972 `yuv420p` 25 fps, 50 frames, 2.000 s video plus AAC 48 kHz stereo 1.984 s audio.
+- Extracted smoke frames and regenerated previews checked visually: red header block reads `Telefact` (not the feed title), story titles are yellow on black, and row 24 is blank.
+- Not verified in this slice: a real RTMP ingest endpoint, a live network RSS fetch (the timeout is covered by a local stalled-TCP-server test), and separate human visual review.
+
+---
+
 ## [0.3.0] - 2026-12-25 (slice 2 follow-up: clean Ceefax-style headers and status row)
 ### Changed
 - RSS story headers are now clean, wrapped yellow Teletext text on black instead of full-width red `BoxPanel` borders; one blank row separates the headline from the cyan description (optional blank row plus white link unchanged). Long titles wrap at 38 cells instead of being truncated.

@@ -3419,6 +3419,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "telefact-broadcast"
+version = "0.3.0"
+dependencies = [
+ "telefact-core",
+ "telefact-render",
+ "thiserror 2.0.19",
+]
+
+[[package]]
 name = "telefact-core"
 version = "0.3.0"
 dependencies = [
